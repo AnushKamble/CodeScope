@@ -41,6 +41,15 @@ export function buildApp(options = {}) {
     });
   }
 
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    reply.header('Cache-Control', 'no-store');
+    return payload;
+  });
+
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof AppError) {
       return reply.code(err.statusCode).send({

@@ -44,7 +44,7 @@ export function normalizeAndValidatePath(rawPath) {
     throw unsafePath('Absolute file paths are not allowed');
   }
 
-  const normalized = path.posix.normalize(rawPath);
+  const normalized = path.posix.normalize(rawPath.normalize('NFC'));
   if (
     normalized === '.' ||
     normalized === '..' ||
