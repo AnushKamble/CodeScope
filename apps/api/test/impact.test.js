@@ -175,6 +175,16 @@ describe('impact & export API routes', () => {
     expect(exported.statusCode).toBe(200);
     expect(exported.body).toContain('tests/checkout.test.js');
 
+    const graphRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/snapshots/${SNAPSHOT_ID}/graph?depth=2`
+    });
+    expect(graphRes.statusCode).toBe(200);
+    const graphJson = graphRes.json();
+    expect(graphJson.totalNodes).toBe(7);
+    expect(graphJson.nodes[0]).toHaveProperty('inDegree');
+    expect(graphJson.nodes[0]).toHaveProperty('outDegree');
+
     await app.close();
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ADVISORY_DISCLAIMER } from '@patchwork/contracts/constants';
+import { GraphExplorer } from './components/GraphExplorer.jsx';
 import {
   computeImpact,
   exportTestPlan,
@@ -463,6 +464,14 @@ export function App() {
                 </div>
               )}
             </section>
+
+            <GraphExplorer
+              graphData={graphData}
+              impactResult={impactResult}
+              loading={loading}
+              errorMsg={errorMsg}
+              snapshotState={activeSnapshot.state}
+            />
 
             <section className="panel" aria-label="Bounded dependency graph">
               <div className="row" style={{ justifyContent: 'space-between' }}>

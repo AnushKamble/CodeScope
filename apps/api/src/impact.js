@@ -23,9 +23,19 @@ export function computeReverseImpact({
 
   const fileByPath = new Map();
   const fileById = new Map();
+  const inDegree = new Map();
+  const outDegree = new Map();
   for (const file of files) {
     fileByPath.set(file.path, file);
     fileById.set(file.id, file);
+    inDegree.set(file.id, 0);
+    outDegree.set(file.id, 0);
+  }
+  for (const edge of edges) {
+    if (edge.targetFileId && fileById.has(edge.sourceFileId) && fileById.has(edge.targetFileId)) {
+      outDegree.set(edge.sourceFileId, (outDegree.get(edge.sourceFileId) || 0) + 1);
+      inDegree.set(edge.targetFileId, (inDegree.get(edge.targetFileId) || 0) + 1);
+    }
   }
 
   const uniqueChanged = Array.from(
@@ -172,9 +182,19 @@ export function buildBoundedGraph({ files, edges, focusPath = null, depth = 2, m
 
   const fileByPath = new Map();
   const fileById = new Map();
+  const inDegree = new Map();
+  const outDegree = new Map();
   for (const file of files) {
     fileByPath.set(file.path, file);
     fileById.set(file.id, file);
+    inDegree.set(file.id, 0);
+    outDegree.set(file.id, 0);
+  }
+  for (const edge of edges) {
+    if (edge.targetFileId && fileById.has(edge.sourceFileId) && fileById.has(edge.targetFileId)) {
+      outDegree.set(edge.sourceFileId, (outDegree.get(edge.sourceFileId) || 0) + 1);
+      inDegree.set(edge.targetFileId, (inDegree.get(edge.targetFileId) || 0) + 1);
+    }
   }
 
   let selectedIds = new Set();
@@ -229,17 +249,30 @@ export function buildBoundedGraph({ files, edges, focusPath = null, depth = 2, m
     .map((id) => fileById.get(id))
     .filter(Boolean)
     .sort((a, b) => compareStrings(a.path, b.path))
-    .map((f) => ({
-      id: f.id,
-      path: f.path,
-      language: f.language,
-      isTest: f.isTest,
-      parseState: f.parseState
-    }));
+    .map((f) => {
+      const lastSlash = f.path.lastIndexOf('/');
+      const fileName = lastSlash >= 0 ? f.path.slice(lastSlash + 1) : f.path;
+      const dotIdx = fileName.lastIndexOf('.');
+      const extension = dotIdx >= 0 ? fileName.slice(dotIdx) : '';
+      return {
+        id: f.id,
+        path: f.path,
+        fileName,
+        extension,
+        language: f.language,
+        isTest: f.isTest,
+        parseState: f.parseState,
+        inDegree: inDegree.get(f.id) || 0,
+        outDegree: outDegree.get(f.id) || 0
+      };
+    });
 
   const graphEdges = edges
     .filter((e) => selectedIds.has(e.sourceFileId) && (!e.targetFileId || selectedIds.has(e.targetFileId)))
     .map((e) => ({
+      id: e.id || `${e.sourceFileId}->${e.targetFileId || e.unresolvedSpecifier}:${e.kind}`,
+      sourceFileId: e.sourceFileId,
+      targetFileId: e.targetFileId ?? null,
       sourcePath: fileById.get(e.sourceFileId)?.path || null,
       targetPath: e.targetFileId ? fileById.get(e.targetFileId)?.path || null : null,
       unresolvedSpecifier: e.unresolvedSpecifier ?? null,
@@ -257,6 +290,8 @@ export function buildBoundedGraph({ files, edges, focusPath = null, depth = 2, m
   return {
     nodes,
     edges: graphEdges,
+    totalNodes: files.length,
+    totalEdges: edges.length,
     truncated
   };
 }

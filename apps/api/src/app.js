@@ -187,13 +187,15 @@ export function buildApp(options = {}) {
 
   app.get('/api/v1/snapshots/:id/graph', async (request) => {
     assertUuid(request.params.id, 'snapshot id');
-    const { path: focusPath, depth = 2 } = request.query || {};
+    const { path: focusPath, depth = 2, maxNodes = 200 } = request.query || {};
+    const safeMaxNodes = Math.min(Math.max(Number(maxNodes) || 200, 1), 1000);
     const data = await store.getSnapshotGraphData(request.params.id);
     return buildBoundedGraph({
       files: data.files,
       edges: data.edges,
       focusPath: typeof focusPath === 'string' && focusPath.length > 0 ? focusPath : null,
-      depth: Number(depth)
+      depth: Number(depth),
+      maxNodes: safeMaxNodes
     });
   });
 

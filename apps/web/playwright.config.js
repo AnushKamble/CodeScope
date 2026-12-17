@@ -12,12 +12,12 @@ export default defineConfig({
     {
       command: 'node e2e/test-server.js',
       port: 3001,
-      reuseExistingServer: !process.env.CI
+      reuseExistingServer: false
     },
     {
       command: 'pnpm preview --host 127.0.0.1 --port 4173',
       port: 4173,
-      reuseExistingServer: !process.env.CI
+      reuseExistingServer: false
     }
   ]
 });

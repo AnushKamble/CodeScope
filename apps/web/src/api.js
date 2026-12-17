@@ -64,9 +64,10 @@ export function getSnapshotIssues(snapshotId, { severity = '', limit = 100 } = {
   return requestJson(`/snapshots/${encodeURIComponent(snapshotId)}/issues?${params.toString()}`);
 }
 
-export function getSnapshotGraph(snapshotId, { path = '', depth = 2 } = {}) {
+export function getSnapshotGraph(snapshotId, { path = '', depth = 2, maxNodes = 200 } = {}) {
   const params = new URLSearchParams();
   params.set('depth', String(depth));
+  params.set('maxNodes', String(maxNodes));
   if (path) params.set('path', path);
   return requestJson(`/snapshots/${encodeURIComponent(snapshotId)}/graph?${params.toString()}`);
 }
