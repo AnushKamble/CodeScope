@@ -27,6 +27,10 @@ test.describe('Patchwork E2E flow', () => {
     await expect(preview).toContainText('tests/checkout.test.js');
     await expect(preview).toContainText('Advisory Note:');
 
+    if (process.env.CAPTURE_SCREENSHOT === '1') {
+      await page.screenshot({ path: '../../assets/demo-overview.png', fullPage: true });
+    }
+
     // Error state: out-of-snapshot path
     await page.getByLabel('Changed file path').fill('src/does-not-exist.js');
     await page.getByRole('button', { name: 'Add Path' }).click();

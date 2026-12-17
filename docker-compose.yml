@@ -15,5 +15,33 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-patchwork}:${POSTGRES_PASSWORD:-patchwork}@postgres:5432/${POSTGRES_DB:-patchwork}
+    command: sh -c "corepack enable && pnpm --filter @patchwork/db migrate && pnpm --filter @patchwork/api start"
+    ports:
+      - '127.0.0.1:3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  indexer:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-patchwork}:${POSTGRES_PASSWORD:-patchwork}@postgres:5432/${POSTGRES_DB:-patchwork}
+    command: sh -c "corepack enable && pnpm --filter @patchwork/indexer start"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   patchwork_pgdata:

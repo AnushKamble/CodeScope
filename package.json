@@ -13,6 +13,7 @@
     "test:integration": "vitest run --include '**/*.integration.test.js'",
     "test:e2e": "pnpm --filter @patchwork/web test:e2e",
     "benchmark": "node benchmarks/run.js",
+    "demo": "node scripts/demo.js",
     "migrate": "pnpm --filter @patchwork/db migrate",
     "build": "pnpm --filter @patchwork/web build",
     "dev:api": "pnpm --filter @patchwork/api dev",
