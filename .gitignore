@@ -4,8 +4,11 @@ build/
 coverage/
 .env
 .env.*
+!.env.example
 *.log
 .DS_Store
 *.md
+!README.md
+!docs/**/*.md
 playwright-report/
 test-results/
