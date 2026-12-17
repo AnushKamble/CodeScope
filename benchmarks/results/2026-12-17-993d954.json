@@ -1,0 +1,43 @@
+{
+  "timestamp": "2026-12-17T19:46:19.482Z",
+  "commit": "993d954",
+  "parserVersion": "1.0.0-ts-ast",
+  "environment": {
+    "os": "win32 10.0.26300 (x64)",
+    "cpu": "AMD Ryzen 9 8940HX with Radeon Graphics        ",
+    "cpuCores": 32,
+    "totalRamGiB": 15.21,
+    "nodeVersion": "v24.15.0",
+    "postgresVersion": "not_running_locally (in-memory AST & graph traversal only)"
+  },
+  "indexing1k": {
+    "files": 1000,
+    "loc": 3000,
+    "runsMs": [
+      84.53,
+      26.37,
+      22.42
+    ],
+    "medianMs": 26.37,
+    "medianFilesPerSec": 37921.9
+  },
+  "impact10k": {
+    "files": 10000,
+    "edges": 99990,
+    "queriesPerRun": 100,
+    "runsP95Ms": [
+      47.2,
+      45.1,
+      48.22
+    ],
+    "medianP95Ms": 47.2
+  },
+  "fixtureQuality": {
+    "sampleFiles": 8,
+    "parsedClean": 7,
+    "partialFiles": 1,
+    "errorFiles": 0,
+    "expectedCaseMatch": true,
+    "deterministic": true
+  }
+}
