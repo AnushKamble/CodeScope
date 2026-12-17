@@ -1,18 +1,77 @@
 import Fastify from 'fastify';
 import crypto from 'node:crypto';
-import { PARSER_VERSION } from '@patchwork/contracts';
+import {
+  ADVISORY_DISCLAIMER,
+  AppError,
+  IMPORT_LIMITS,
+  ISSUE_SEVERITIES,
+  PARSER_VERSION,
+  badRequest,
+  serviceUnavailable
+} from '@patchwork/contracts';
+import { createPool, createStore } from '@patchwork/db';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COMMIT_SHA_RE = /^[a-f0-9]{7,40}$/;
+
+function assertUuid(value, label) {
+  if (typeof value !== 'string' || !UUID_RE.test(value)) {
+    throw badRequest(`Invalid ${label} UUID`);
+  }
+}
 
 export function buildApp(options = {}) {
+  const pool = options.pool ?? (options.store ? null : createPool());
+  const store = options.store ?? createStore(pool);
+
   const app = Fastify({
     logger: options.logger ?? false,
+    bodyLimit: IMPORT_LIMITS.maxTotalBytes + 1024 * 1024,
     genReqId: () => crypto.randomUUID()
   });
 
+  if (pool && !options.pool) {
+    app.addHook('onClose', async () => {
+      await pool.end();
+    });
+  }
+
   app.setErrorHandler((err, request, reply) => {
-    const statusCode = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    if (err instanceof AppError) {
+      return reply.code(err.statusCode).send({
+        error: {
+          code: err.code,
+          message: err.message,
+          requestId: request.id,
+          ...(err.details ? { details: err.details } : {})
+        }
+      });
+    }
+
+    if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      return reply.code(413).send({
+        error: {
+          code: 'LIMIT_EXCEEDED',
+          message: 'Request payload exceeds allowed size limit',
+          requestId: request.id
+        }
+      });
+    }
+
+    if (err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND' || err.code === '57P03') {
+      return reply.code(503).send({
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Database unavailable',
+          requestId: request.id
+        }
+      });
+    }
+
+    const statusCode = err.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
     const code = statusCode >= 500 ? 'INTERNAL_ERROR' : (err.code || 'BAD_REQUEST');
     const message = statusCode >= 500 ? 'Internal server error' : err.message;
-    reply.code(statusCode).send({
+    return reply.code(statusCode).send({
       error: {
         code,
         message,
@@ -21,11 +80,91 @@ export function buildApp(options = {}) {
     });
   });
 
-  app.get('/api/v1/health', async () => ({
-    status: 'ok',
-    service: 'patchwork-api',
-    parserVersion: PARSER_VERSION
-  }));
+  app.get('/api/v1/health', async () => {
+    let db = 'not_configured';
+    if (store?.healthCheck) {
+      try {
+        await store.healthCheck();
+        db = 'ok';
+      } catch {
+        throw serviceUnavailable('Database health check failed');
+      }
+    }
+    return {
+      status: 'ok',
+      service: 'patchwork-api',
+      parserVersion: PARSER_VERSION,
+      db
+    };
+  });
+
+  app.post('/api/v1/repositories', async (request, reply) => {
+    const name = request.body?.name;
+    if (typeof name !== 'string' || name.trim().length === 0 || name.trim().length > 200) {
+      throw badRequest('Repository name must be 1..200 characters');
+    }
+    const repo = await store.createRepository(name.trim());
+    return reply.code(201).send(repo);
+  });
+
+  app.post('/api/v1/repositories/:id/snapshots', async (request, reply) => {
+    assertUuid(request.params.id, 'repository id');
+    const body = request.body || {};
+    const commitSha = body.commitSha ?? null;
+    if (commitSha !== null && (typeof commitSha !== 'string' || !COMMIT_SHA_RE.test(commitSha))) {
+      throw badRequest('commitSha must be a 7..40 character lowercase hex string');
+    }
+
+    const result = await store.createSnapshot(request.params.id, {
+      files: body.files,
+      commitSha
+    });
+
+    return reply.code(202).send({
+      duplicate: result.duplicate,
+      snapshot: result.snapshot,
+      indexJob: result.indexJob
+    });
+  });
+
+  app.get('/api/v1/repositories/:id/snapshots', async (request) => {
+    assertUuid(request.params.id, 'repository id');
+    const { limit, cursor } = request.query || {};
+    return store.listRepositorySnapshots(request.params.id, { limit, cursor });
+  });
+
+  app.get('/api/v1/snapshots/:id', async (request) => {
+    assertUuid(request.params.id, 'snapshot id');
+    const details = await store.getSnapshotDetails(request.params.id);
+    return {
+      ...details,
+      advisoryNote: ADVISORY_DISCLAIMER
+    };
+  });
+
+  app.get('/api/v1/snapshots/:id/files', async (request) => {
+    assertUuid(request.params.id, 'snapshot id');
+    const { limit, cursor, q, testsOnly } = request.query || {};
+    return store.listSnapshotFiles(request.params.id, {
+      limit,
+      cursor,
+      q: typeof q === 'string' && q.length > 0 ? q : null,
+      testsOnly: testsOnly === 'true' || testsOnly === true
+    });
+  });
+
+  app.get('/api/v1/snapshots/:id/issues', async (request) => {
+    assertUuid(request.params.id, 'snapshot id');
+    const { severity, limit, cursor } = request.query || {};
+    if (severity && !ISSUE_SEVERITIES.includes(severity)) {
+      throw badRequest(`severity must be one of: ${ISSUE_SEVERITIES.join(', ')}`);
+    }
+    return store.listSnapshotIssues(request.params.id, {
+      severity: severity || null,
+      limit,
+      cursor
+    });
+  });
 
   return app;
 }

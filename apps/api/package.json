@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@patchwork/contracts": "workspace:*",
+    "@patchwork/db": "workspace:*",
     "fastify": "^5.2.1"
   }
 }

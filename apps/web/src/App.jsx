@@ -1,4 +1,4 @@
-import { ADVISORY_DISCLAIMER } from '@patchwork/contracts';
+import { ADVISORY_DISCLAIMER } from '@patchwork/contracts/constants';
 
 export function App() {
   return (

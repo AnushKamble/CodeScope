@@ -10,6 +10,8 @@
   "scripts": {
     "lint": "eslint .",
     "test": "vitest run",
+    "test:integration": "vitest run --include '**/*.integration.test.js'",
+    "migrate": "pnpm --filter @patchwork/db migrate",
     "build": "pnpm --filter @patchwork/web build",
     "dev:api": "pnpm --filter @patchwork/api dev",
     "dev:web": "pnpm --filter @patchwork/web dev"
