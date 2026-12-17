@@ -50,6 +50,15 @@ export function createStore(pool) {
       return true;
     },
 
+    async listRepositories(limit = 50) {
+      const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+      const res = await pool.query(
+        'SELECT id, name, created_at, updated_at FROM repositories ORDER BY created_at DESC LIMIT $1',
+        [safeLimit]
+      );
+      return { items: res.rows.map(mapRepository) };
+    },
+
     async createRepository(name) {
       const res = await pool.query(
         'INSERT INTO repositories (name) VALUES ($1) RETURNING id, name, created_at, updated_at',

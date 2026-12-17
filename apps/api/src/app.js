@@ -103,6 +103,11 @@ export function buildApp(options = {}) {
     };
   });
 
+  app.get('/api/v1/repositories', async (request) => {
+    const { limit } = request.query || {};
+    return store.listRepositories(limit);
+  });
+
   app.post('/api/v1/repositories', async (request, reply) => {
     const name = request.body?.name;
     if (typeof name !== 'string' || name.trim().length === 0 || name.trim().length > 200) {

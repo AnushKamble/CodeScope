@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:integration": "vitest run --include '**/*.integration.test.js'",
+    "test:e2e": "pnpm --filter @patchwork/web test:e2e",
     "migrate": "pnpm --filter @patchwork/db migrate",
     "build": "pnpm --filter @patchwork/web build",
     "dev:api": "pnpm --filter @patchwork/api dev",
