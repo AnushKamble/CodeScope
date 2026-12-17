@@ -183,14 +183,14 @@ export function App() {
     <div className="app-shell">
       <aside className="rail" aria-label="Repositories and snapshots">
         <div>
-          <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Patchwork</h1>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
-            See what a change touches. Choose tests with evidence.
+          <h1 style={{ margin: 0, fontSize: '1.25rem', letterSpacing: '-0.02em' }}>CodeScope</h1>
+          <p style={{ margin: '0.2rem 0 0', fontSize: '0.82rem', color: 'var(--muted)' }}>
+            Dependency &amp; test impact explorer
           </p>
         </div>
 
         <div>
-          <label htmlFor="repo-select" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+          <label htmlFor="repo-select" style={{ fontSize: '0.78rem', fontWeight: 600 }}>
             Repository
           </label>
           <div className="row" style={{ marginTop: '0.25rem' }}>
@@ -215,7 +215,7 @@ export function App() {
 
         {snapshots.length > 0 && (
           <div>
-            <label htmlFor="snapshot-select" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+            <label htmlFor="snapshot-select" style={{ fontSize: '0.78rem', fontWeight: 600 }}>
               Snapshots
             </label>
             <select
@@ -239,7 +239,7 @@ export function App() {
             loadSnapshot(snapshotIdInput.trim());
           }}
         >
-          <label htmlFor="snapshot-id-input" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+          <label htmlFor="snapshot-id-input" style={{ fontSize: '0.78rem', fontWeight: 600 }}>
             Load Snapshot ID
           </label>
           <div className="row" style={{ marginTop: '0.25rem' }}>
@@ -257,23 +257,40 @@ export function App() {
           </div>
         </form>
 
-        <div className="banner" style={{ fontSize: '0.8rem' }}>
+        <div className="banner" style={{ fontSize: '0.78rem' }}>
           <strong>Local CLI Import</strong>
-          <p style={{ margin: '0.35rem 0' }}>
+          <p style={{ margin: '0.35rem 0', color: 'var(--muted)' }}>
             Reads JS/TS files locally without executing repository code:
           </p>
           <code className="mono">pnpm --filter @patchwork/import-cli start -- --path ./repo</code>
         </div>
+
+        <div role="note" className="banner" style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+          {ADVISORY_DISCLAIMER}
+        </div>
       </aside>
 
       <main className="workspace">
-        <div role="note" className="banner banner-warn">
-          {ADVISORY_DISCLAIMER}
-        </div>
-
-        <div aria-live="polite" style={{ minHeight: '1.25rem', fontSize: '0.85rem', color: 'var(--muted)' }}>
-          {statusMsg}
-        </div>
+        <header className="top-bar">
+          <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+            <div className="row">
+              <strong style={{ fontSize: '0.95rem' }}>
+                {repos.find((r) => r.id === selectedRepoId)?.name || 'Workspace'}
+              </strong>
+              {activeSnapshot && (
+                <>
+                  <span className="mono" style={{ color: 'var(--muted)' }}>
+                    #{activeSnapshot.contentHash.slice(0, 10)}
+                  </span>
+                  <span className={`badge badge-${activeSnapshot.state}`}>{activeSnapshot.state}</span>
+                </>
+              )}
+            </div>
+            <div aria-live="polite" style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+              {statusMsg}
+            </div>
+          </div>
+        </header>
 
         {errorMsg && (
           <div role="alert" className="banner banner-err">
@@ -289,182 +306,13 @@ export function App() {
               repository snapshot from the left panel.
             </p>
             <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-              Patchwork parses static imports and test conventions without executing code or accessing
+              CodeScope parses static imports and test conventions without executing code or accessing
               the network.
             </p>
           </section>
         ) : (
           <>
-            <section className="panel" aria-label="Snapshot overview">
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <h2 style={{ margin: 0 }}>Snapshot Overview</h2>
-                <span className={`badge badge-${activeSnapshot.state}`}>{activeSnapshot.state}</span>
-              </div>
-
-              {activeSnapshot.state === 'partial' && (
-                <div role="alert" className="banner banner-warn" style={{ marginTop: '0.75rem' }}>
-                  Partial indexing: some files had syntax errors, unresolved local imports, or dynamic
-                  constructs.
-                </div>
-              )}
-
-              <div className="stats-grid">
-                <div className="stat-card">
-                  <div className="stat-label">Content Hash</div>
-                  <div className="stat-value mono">{activeSnapshot.contentHash.slice(0, 12)}</div>
-                </div>
-                <div className="stat-card">
-                  <div className="stat-label">Parser Version</div>
-                  <div className="stat-value mono">{activeSnapshot.parserVersion}</div>
-                </div>
-                <div className="stat-card">
-                  <div className="stat-label">Files / Tests</div>
-                  <div className="stat-value">
-                    {activeSnapshot.fileCount} / {activeSnapshot.coverage?.testFiles ?? 0}
-                  </div>
-                </div>
-                <div className="stat-card">
-                  <div className="stat-label">Issues</div>
-                  <div className="stat-value">
-                    {(activeSnapshot.issueCounts?.error ?? 0) + (activeSnapshot.issueCounts?.warning ?? 0)}
-                  </div>
-                </div>
-              </div>
-
-              {issues.length > 0 && (
-                <div style={{ marginTop: '1rem' }}>
-                  <h3 style={{ margin: '0 0 0.5rem', fontSize: '1rem' }}>Parser & Coverage Issues</h3>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Severity</th>
-                          <th>Code</th>
-                          <th>File</th>
-                          <th>Message</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {issues.map((issue) => (
-                          <tr key={issue.id}>
-                            <td>{issue.severity}</td>
-                            <td className="mono">{issue.code}</td>
-                            <td className="mono">{issue.filePath || '-'}</td>
-                            <td>{issue.message}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </section>
-
-            <section className="panel" aria-label="Impact explorer">
-              <h2 style={{ marginTop: 0 }}>Impact Explorer</h2>
-
-              <div className="row">
-                <input
-                  type="text"
-                  aria-label="Filter snapshot files"
-                  placeholder="Filter files..."
-                  value={fileFilter}
-                  onChange={(e) => setFileFilter(e.target.value)}
-                />
-                <label className="row" style={{ fontSize: '0.875rem' }}>
-                  <input
-                    type="checkbox"
-                    checked={testsOnly}
-                    onChange={(e) => setTestsOnly(e.target.checked)}
-                  />
-                  Tests only
-                </label>
-              </div>
-
-              <div className="file-list" role="group" aria-label="Select changed files">
-                {visibleFiles.map((f) => (
-                  <label key={f.id} className="file-item">
-                    <input
-                      type="checkbox"
-                      checked={selectedChanged.includes(f.path)}
-                      onChange={() => toggleChangedFile(f.path)}
-                    />
-                    <span className="mono">{f.path}</span>
-                    {f.isTest && <span className="badge">test</span>}
-                  </label>
-                ))}
-              </div>
-
-              <form onSubmit={addManualChangedPath} className="row" style={{ marginTop: '0.75rem' }}>
-                <input
-                  type="text"
-                  aria-label="Changed file path"
-                  placeholder="Or enter relative path (e.g. src/checkout.ts)"
-                  value={manualPath}
-                  onChange={(e) => setManualPath(e.target.value)}
-                  style={{ flex: 1, minWidth: 200 }}
-                />
-                <button type="submit" className="secondary">
-                  Add Path
-                </button>
-                <button
-                  type="button"
-                  disabled={loading || selectedChanged.length === 0}
-                  onClick={handleAnalyzeImpact}
-                >
-                  Analyze Impact ({selectedChanged.length})
-                </button>
-              </form>
-
-              {impactResult && (
-                <div style={{ marginTop: '1rem' }}>
-                  <h3 style={{ margin: '0 0 0.5rem', fontSize: '1rem' }}>
-                    Candidate Tests ({impactResult.recommendations.length})
-                  </h3>
-
-                  {impactResult.warnings.map((w, idx) => (
-                    <div key={idx} className="banner banner-warn" style={{ marginBottom: '0.5rem' }}>
-                      {w}
-                    </div>
-                  ))}
-
-                  {impactResult.recommendations.length === 0 ? (
-                    <p className="banner">
-                      No impacted tests found via static imports. Static analysis may be incomplete;
-                      do not assume other tests can be skipped.
-                    </p>
-                  ) : (
-                    <div className="table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Test Path</th>
-                            <th>Uncertainty</th>
-                            <th>Evidence Paths</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {impactResult.recommendations.map((rec) => (
-                            <tr key={rec.testPath}>
-                              <td className="mono">{rec.testPath}</td>
-                              <td className="mono">{rec.uncertainty}</td>
-                              <td>
-                                {rec.reasons.map((r, idx) => (
-                                  <div key={idx} className="mono">
-                                    {r.path.join(' <- ')} ({r.edgeKinds.join(', ')})
-                                  </div>
-                                ))}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-
+            {/* 1. VISUALIZATION GRAPH CENTERPIECE FIRST */}
             <GraphExplorer
               graphData={graphData}
               impactResult={impactResult}
@@ -473,10 +321,224 @@ export function App() {
               snapshotState={activeSnapshot.state}
             />
 
+            {/* 2. IMPACT EXPLORER + SNAPSHOT OVERVIEW & EXPORT GRID */}
+            <div className="workspace-grid">
+              <section className="panel" aria-label="Impact explorer">
+                <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>Impact Explorer</h2>
+
+                <div className="row">
+                  <input
+                    type="text"
+                    aria-label="Filter snapshot files"
+                    placeholder="Filter files..."
+                    value={fileFilter}
+                    onChange={(e) => setFileFilter(e.target.value)}
+                    style={{ flex: 1, minWidth: 140 }}
+                  />
+                  <label className="row" style={{ fontSize: '0.84rem' }}>
+                    <input
+                      type="checkbox"
+                      checked={testsOnly}
+                      onChange={(e) => setTestsOnly(e.target.checked)}
+                    />
+                    Tests only
+                  </label>
+                </div>
+
+                <div className="file-list" role="group" aria-label="Select changed files">
+                  {visibleFiles.map((f) => (
+                    <label key={f.id} className="file-item">
+                      <input
+                        type="checkbox"
+                        checked={selectedChanged.includes(f.path)}
+                        onChange={() => toggleChangedFile(f.path)}
+                      />
+                      <span className="mono">{f.path}</span>
+                      {f.isTest && <span className="badge">test</span>}
+                    </label>
+                  ))}
+                </div>
+
+                <form onSubmit={addManualChangedPath} className="row" style={{ marginTop: '0.75rem' }}>
+                  <input
+                    type="text"
+                    aria-label="Changed file path"
+                    placeholder="Or enter relative path (e.g. src/checkout.ts)"
+                    value={manualPath}
+                    onChange={(e) => setManualPath(e.target.value)}
+                    style={{ flex: 1, minWidth: 180 }}
+                  />
+                  <button type="submit" className="secondary">
+                    Add Path
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || selectedChanged.length === 0}
+                    onClick={handleAnalyzeImpact}
+                  >
+                    Analyze Impact ({selectedChanged.length})
+                  </button>
+                </form>
+
+                {impactResult && (
+                  <div style={{ marginTop: '1rem' }}>
+                    <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>
+                      Candidate Tests ({impactResult.recommendations.length})
+                    </h3>
+
+                    {impactResult.warnings.map((w, idx) => (
+                      <div key={idx} className="banner banner-warn" style={{ marginBottom: '0.5rem' }}>
+                        {w}
+                      </div>
+                    ))}
+
+                    {impactResult.recommendations.length === 0 ? (
+                      <p className="banner">
+                        No impacted tests found via static imports. Static analysis may be incomplete;
+                        do not assume other tests can be skipped.
+                      </p>
+                    ) : (
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Test Path</th>
+                              <th>Uncertainty</th>
+                              <th>Evidence Paths</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {impactResult.recommendations.map((rec) => (
+                              <tr key={rec.testPath}>
+                                <td className="mono">{rec.testPath}</td>
+                                <td className="mono">{rec.uncertainty}</td>
+                                <td>
+                                  {rec.reasons.map((r, idx) => (
+                                    <div key={idx} className="mono">
+                                      {r.path.join(' <- ')} ({r.edgeKinds.join(', ')})
+                                    </div>
+                                  ))}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              <div className="stack-col">
+                <section className="panel" aria-label="Snapshot overview">
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Snapshot Overview</h2>
+                    <span className={`badge badge-${activeSnapshot.state}`}>{activeSnapshot.state}</span>
+                  </div>
+
+                  {activeSnapshot.state === 'partial' && (
+                    <div role="alert" className="banner banner-warn" style={{ marginTop: '0.75rem' }}>
+                      Partial indexing: some files had syntax errors, unresolved local imports, or
+                      dynamic constructs.
+                    </div>
+                  )}
+
+                  <div className="stats-grid">
+                    <div className="stat-card">
+                      <div className="stat-label">Content Hash</div>
+                      <div className="stat-value mono">{activeSnapshot.contentHash.slice(0, 12)}</div>
+                    </div>
+                    <div className="stat-card">
+                      <div className="stat-label">Parser Version</div>
+                      <div className="stat-value mono">{activeSnapshot.parserVersion}</div>
+                    </div>
+                    <div className="stat-card">
+                      <div className="stat-label">Files / Tests</div>
+                      <div className="stat-value">
+                        {activeSnapshot.fileCount} / {activeSnapshot.coverage?.testFiles ?? 0}
+                      </div>
+                    </div>
+                    <div className="stat-card">
+                      <div className="stat-label">Issues</div>
+                      <div className="stat-value">
+                        {(activeSnapshot.issueCounts?.error ?? 0) +
+                          (activeSnapshot.issueCounts?.warning ?? 0)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {issues.length > 0 && (
+                    <div style={{ marginTop: '0.85rem' }}>
+                      <h3 style={{ margin: '0 0 0.45rem', fontSize: '0.92rem' }}>
+                        Parser &amp; Coverage Issues
+                      </h3>
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Severity</th>
+                              <th>Code</th>
+                              <th>File</th>
+                              <th>Message</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {issues.map((issue) => (
+                              <tr key={issue.id}>
+                                <td>{issue.severity}</td>
+                                <td className="mono">{issue.code}</td>
+                                <td className="mono">{issue.filePath || '-'}</td>
+                                <td>{issue.message}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <section className="panel" aria-label="Export review">
+                  <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>Export Advisory Test Plan</h2>
+                  <div className="row">
+                    <select
+                      aria-label="Export format"
+                      value={exportFormat}
+                      onChange={(e) => setExportFormat(e.target.value)}
+                    >
+                      <option value="text">Plain Text (.txt)</option>
+                      <option value="json">JSON (.json)</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={loading || selectedChanged.length === 0}
+                      onClick={() => handleExport(false)}
+                    >
+                      Preview Export
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading || selectedChanged.length === 0}
+                      onClick={() => handleExport(true)}
+                    >
+                      Download Test Plan
+                    </button>
+                  </div>
+                  {exportPreview && (
+                    <pre className="export-preview" aria-label="Export preview">
+                      {exportPreview}
+                    </pre>
+                  )}
+                </section>
+              </div>
+            </div>
+
+            {/* 3. ACCESSIBLE DEPENDENCY TABLE */}
             <section className="panel" aria-label="Bounded dependency graph">
               <div className="row" style={{ justifyContent: 'space-between' }}>
-                <h2 style={{ margin: 0 }}>Dependency Edges (Accessible Table)</h2>
-                <label className="row" style={{ fontSize: '0.875rem' }}>
+                <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Dependency Edges (Accessible Table)</h2>
+                <label className="row" style={{ fontSize: '0.84rem' }}>
                   Depth:
                   <select
                     aria-label="Graph depth"
@@ -514,40 +576,6 @@ export function App() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </section>
-
-            <section className="panel" aria-label="Export review">
-              <h2 style={{ marginTop: 0 }}>Export Advisory Test Plan</h2>
-              <div className="row">
-                <select
-                  aria-label="Export format"
-                  value={exportFormat}
-                  onChange={(e) => setExportFormat(e.target.value)}
-                >
-                  <option value="text">Plain Text (.txt)</option>
-                  <option value="json">JSON (.json)</option>
-                </select>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={loading || selectedChanged.length === 0}
-                  onClick={() => handleExport(false)}
-                >
-                  Preview Export
-                </button>
-                <button
-                  type="button"
-                  disabled={loading || selectedChanged.length === 0}
-                  onClick={() => handleExport(true)}
-                >
-                  Download Test Plan
-                </button>
-              </div>
-              {exportPreview && (
-                <pre className="export-preview" aria-label="Export preview">
-                  {exportPreview}
-                </pre>
               )}
             </section>
           </>

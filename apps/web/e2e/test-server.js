@@ -107,4 +107,5 @@ const store = {
 };
 
 const app = buildApp({ store, logger: false });
-await app.listen({ host: '127.0.0.1', port: 3001 });
+const port = Number(process.env.PORT || 3001);
+await app.listen({ host: '127.0.0.1', port });

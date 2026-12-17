@@ -7,7 +7,9 @@ test.describe('Patchwork E2E flow', () => {
     await page.goto('/');
 
     await expect(page.getByRole('heading', { name: 'Snapshot Overview' })).toBeVisible();
-    await expect(page.getByText('partial', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Snapshot overview' }).getByText('partial', { exact: true })
+    ).toBeVisible();
     await expect(page.getByText('DYNAMIC_IMPORT')).toBeVisible();
 
     // Interactive Graph Explorer checks
