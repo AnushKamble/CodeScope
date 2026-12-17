@@ -10,6 +10,11 @@ import {
   serviceUnavailable
 } from '@patchwork/contracts';
 import { createPool, createStore } from '@patchwork/db';
+import {
+  buildBoundedGraph,
+  computeReverseImpact,
+  formatTestPlanExport
+} from './impact.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMIT_SHA_RE = /^[a-f0-9]{7,40}$/;
@@ -164,6 +169,53 @@ export function buildApp(options = {}) {
       limit,
       cursor
     });
+  });
+
+  app.get('/api/v1/snapshots/:id/graph', async (request) => {
+    assertUuid(request.params.id, 'snapshot id');
+    const { path: focusPath, depth = 2 } = request.query || {};
+    const data = await store.getSnapshotGraphData(request.params.id);
+    return buildBoundedGraph({
+      files: data.files,
+      edges: data.edges,
+      focusPath: typeof focusPath === 'string' && focusPath.length > 0 ? focusPath : null,
+      depth: Number(depth)
+    });
+  });
+
+  app.post('/api/v1/snapshots/:id/impact', async (request) => {
+    assertUuid(request.params.id, 'snapshot id');
+    const body = request.body || {};
+    const data = await store.getSnapshotGraphData(request.params.id);
+    return computeReverseImpact({
+      snapshot: data.snapshot,
+      files: data.files,
+      edges: data.edges,
+      issues: data.issues,
+      changedFiles: body.changedFiles,
+      maxTests: body.maxTests
+    });
+  });
+
+  app.post('/api/v1/snapshots/:id/export-test-plan', async (request, reply) => {
+    assertUuid(request.params.id, 'snapshot id');
+    const body = request.body || {};
+    const format = body.format || 'text';
+    const data = await store.getSnapshotGraphData(request.params.id);
+    const impactResult = computeReverseImpact({
+      snapshot: data.snapshot,
+      files: data.files,
+      edges: data.edges,
+      issues: data.issues,
+      changedFiles: body.changedFiles,
+      maxTests: body.maxTests
+    });
+    const exported = formatTestPlanExport({
+      snapshot: data.snapshot,
+      impactResult,
+      format
+    });
+    return reply.header('content-type', exported.contentType).send(exported.body);
   });
 
   return app;

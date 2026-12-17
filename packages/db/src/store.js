@@ -438,6 +438,69 @@ export function createStore(pool) {
       } finally {
         client.release();
       }
+    },
+
+    async getSnapshotGraphData(snapshotId) {
+      const snapRes = await pool.query(
+        `SELECT id, repository_id, content_hash, commit_sha, parser_version, state, file_count, total_bytes, created_at, completed_at
+         FROM snapshots WHERE id = $1`,
+        [snapshotId]
+      );
+      if (snapRes.rowCount === 0) {
+        throw notFound(`Snapshot ${snapshotId} not found`);
+      }
+
+      const filesRes = await pool.query(
+        `SELECT id, path, language, is_test, parse_state
+         FROM indexed_files
+         WHERE snapshot_id = $1
+         ORDER BY path ASC`,
+        [snapshotId]
+      );
+
+      const edgesRes = await pool.query(
+        `SELECT id, source_file_id, target_file_id, unresolved_specifier, kind, parser_source, confidence, evidence_line, evidence_column
+         FROM graph_edges
+         WHERE snapshot_id = $1`,
+        [snapshotId]
+      );
+
+      const issuesRes = await pool.query(
+        `SELECT id, file_id, code, severity, message, created_at
+         FROM parse_issues
+         WHERE snapshot_id = $1`,
+        [snapshotId]
+      );
+
+      return {
+        snapshot: mapSnapshot(snapRes.rows[0]),
+        files: filesRes.rows.map((r) => ({
+          id: r.id,
+          path: r.path,
+          language: r.language,
+          isTest: Boolean(r.is_test),
+          parseState: r.parse_state
+        })),
+        edges: edgesRes.rows.map((r) => ({
+          id: r.id,
+          sourceFileId: r.source_file_id,
+          targetFileId: r.target_file_id,
+          unresolvedSpecifier: r.unresolved_specifier,
+          kind: r.kind,
+          parserSource: r.parser_source,
+          confidence: r.confidence,
+          evidenceLine: r.evidence_line,
+          evidenceColumn: r.evidence_column
+        })),
+        issues: issuesRes.rows.map((r) => ({
+          id: r.id,
+          fileId: r.file_id,
+          code: r.code,
+          severity: r.severity,
+          message: r.message,
+          createdAt: r.created_at
+        }))
+      };
     }
   };
 }
