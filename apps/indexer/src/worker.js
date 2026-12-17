@@ -1,5 +1,6 @@
 import { PARSER_VERSION } from '@patchwork/contracts';
 import { createPool, createStore } from '@patchwork/db';
+import { analyzeSnapshot } from './analyzer.js';
 
 export function getWorkerInfo() {
   return {
@@ -10,16 +11,7 @@ export function getWorkerInfo() {
 }
 
 export function defaultAnalyzeSnapshot(files) {
-  return {
-    state: 'completed',
-    fileUpdates: files.map((file) => ({
-      fileId: file.id,
-      isTest: /(^|\/)(tests?|__tests__)\/|(\.(test|spec)\.[cm]?[jt]sx?)$/.test(file.path),
-      parseState: 'parsed'
-    })),
-    edges: [],
-    issues: []
-  };
+  return analyzeSnapshot(files);
 }
 
 async function runWithTimeout(fn, timeoutMs) {

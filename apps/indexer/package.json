@@ -8,6 +8,10 @@
   },
   "dependencies": {
     "@patchwork/contracts": "workspace:*",
-    "@patchwork/db": "workspace:*"
+    "@patchwork/db": "workspace:*",
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@patchwork/fixtures": "workspace:*"
   }
 }
