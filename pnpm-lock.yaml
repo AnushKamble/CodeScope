@@ -41,12 +41,19 @@ importers:
       '@patchwork/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+    devDependencies:
+      '@patchwork/fixtures':
+        specifier: workspace:*
+        version: link:../../packages/fixtures
 
   apps/indexer:
     dependencies:
       '@patchwork/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@patchwork/db':
+        specifier: workspace:*
+        version: link:../../packages/db
 
   apps/web:
     dependencies:

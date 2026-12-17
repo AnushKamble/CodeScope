@@ -55,4 +55,37 @@ describe.skipIf(!hasDb)('PostgreSQL migrations, constraints, and immutability', 
     const check = await pool.query('SELECT id FROM snapshots WHERE id = $1', [first.snapshot.id]);
     expect(check.rowCount).toBe(0);
   });
+
+  it('claims queued jobs, recovers expired leases, and deletes staging rows on completion', async () => {
+    const repo = await store.createRepository('lease-recovery-repo');
+    const created = await store.createSnapshot(repo.id, {
+      files: [{ path: 'src/a.js', content: 'export const a = 1;' }]
+    });
+
+    const claimed1 = await store.claimNextJob(1000);
+    expect(claimed1.job.id).toBe(created.indexJob.id);
+    expect(claimed1.job.attempt).toBe(1);
+    expect(claimed1.files).toHaveLength(1);
+
+    await pool.query("UPDATE index_jobs SET lease_until = NOW() - INTERVAL '5 seconds' WHERE id = $1", [
+      claimed1.job.id
+    ]);
+
+    const recovered = await store.claimNextJob(5000);
+    expect(recovered.job.id).toBe(created.indexJob.id);
+    expect(recovered.job.attempt).toBe(2);
+
+    await store.completeJob(recovered.job.id, created.snapshot.id, {
+      state: 'completed',
+      fileUpdates: [{ fileId: recovered.files[0].id, isTest: false, parseState: 'parsed' }]
+    });
+
+    const stagingLeft = await pool.query(
+      'SELECT COUNT(*)::int AS cnt FROM snapshot_staging_files WHERE snapshot_id = $1',
+      [created.snapshot.id]
+    );
+    expect(stagingLeft.rows[0].cnt).toBe(0);
+
+    await pool.query('DELETE FROM repositories WHERE id = $1', [repo.id]);
+  });
 });

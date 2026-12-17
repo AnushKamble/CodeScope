@@ -11,5 +11,8 @@
   },
   "dependencies": {
     "@patchwork/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@patchwork/fixtures": "workspace:*"
   }
 }

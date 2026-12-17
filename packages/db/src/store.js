@@ -118,6 +118,11 @@ export function createStore(pool) {
              VALUES ($1, $2, $3, $4, $5, FALSE, 'pending')`,
             [snapshot.id, file.path, file.language, file.contentHash, file.byteLength]
           );
+          await client.query(
+            `INSERT INTO snapshot_staging_files (snapshot_id, path, content)
+             VALUES ($1, $2, $3)`,
+            [snapshot.id, file.path, file.bytes]
+          );
         }
 
         const jobRes = await client.query(
@@ -301,6 +306,138 @@ export function createStore(pool) {
       }));
       const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
       return { items, nextCursor };
+    },
+
+    async claimNextJob(leaseMs = 30_000) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const jobRes = await client.query(
+          `SELECT id, snapshot_id, state, attempt, lease_until, created_at, started_at, finished_at, error_code
+           FROM index_jobs
+           WHERE state = 'queued'
+              OR (state = 'running' AND lease_until IS NOT NULL AND lease_until < NOW())
+           ORDER BY created_at ASC
+           FOR UPDATE SKIP LOCKED
+           LIMIT 1`
+        );
+
+        if (jobRes.rowCount === 0) {
+          await client.query('COMMIT');
+          return null;
+        }
+
+        const rawJob = jobRes.rows[0];
+        const updatedJobRes = await client.query(
+          `UPDATE index_jobs
+           SET state = 'running',
+               attempt = attempt + 1,
+               started_at = COALESCE(started_at, NOW()),
+               lease_until = NOW() + ($2 * INTERVAL '1 millisecond')
+           WHERE id = $1
+           RETURNING id, snapshot_id, state, attempt, lease_until, created_at, started_at, finished_at, error_code`,
+          [rawJob.id, leaseMs]
+        );
+
+        await client.query(
+          `UPDATE snapshots SET state = 'running' WHERE id = $1 AND state IN ('queued', 'running')`,
+          [rawJob.snapshot_id]
+        );
+
+        const stagedRes = await client.query(
+          `SELECT f.id, f.path, f.language, s.content
+           FROM indexed_files f
+           JOIN snapshot_staging_files s ON s.snapshot_id = f.snapshot_id AND s.path = f.path
+           WHERE f.snapshot_id = $1
+           ORDER BY f.path ASC`,
+          [rawJob.snapshot_id]
+        );
+
+        await client.query('COMMIT');
+        return {
+          job: mapJob(updatedJobRes.rows[0]),
+          files: stagedRes.rows.map((r) => ({
+            id: r.id,
+            path: r.path,
+            language: r.language,
+            content: r.content.toString('utf8')
+          }))
+        };
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
+    async completeJob(jobId, snapshotId, { state, errorCode = null, fileUpdates = [], edges = [], issues = [] }) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+
+        for (const update of fileUpdates) {
+          await client.query(
+            `UPDATE indexed_files
+             SET is_test = $2, parse_state = $3
+             WHERE id = $1 AND snapshot_id = $4`,
+            [update.fileId, Boolean(update.isTest), update.parseState, snapshotId]
+          );
+        }
+
+        for (const edge of edges) {
+          await client.query(
+            `INSERT INTO graph_edges (
+               snapshot_id, source_file_id, target_file_id, unresolved_specifier,
+               kind, parser_source, confidence, evidence_line, evidence_column
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             ON CONFLICT DO NOTHING`,
+            [
+              snapshotId,
+              edge.sourceFileId,
+              edge.targetFileId ?? null,
+              edge.unresolvedSpecifier ?? null,
+              edge.kind,
+              edge.parserSource,
+              edge.confidence,
+              edge.evidenceLine ?? null,
+              edge.evidenceColumn ?? null
+            ]
+          );
+        }
+
+        for (const issue of issues) {
+          const safeMsg = String(issue.message || 'Parse issue').slice(0, 500);
+          await client.query(
+            `INSERT INTO parse_issues (snapshot_id, file_id, code, severity, message)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [snapshotId, issue.fileId ?? null, issue.code, issue.severity, safeMsg]
+          );
+        }
+
+        await client.query(
+          `UPDATE index_jobs
+           SET state = $2, finished_at = NOW(), lease_until = NULL, error_code = $3
+           WHERE id = $1`,
+          [jobId, state, errorCode]
+        );
+
+        await client.query(
+          `UPDATE snapshots
+           SET state = $2, completed_at = NOW()
+           WHERE id = $1`,
+          [snapshotId, state]
+        );
+
+        await client.query('DELETE FROM snapshot_staging_files WHERE snapshot_id = $1', [snapshotId]);
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
     }
   };
 }
