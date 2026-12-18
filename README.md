@@ -13,7 +13,7 @@ CodeScope is a local-first, single-user JavaScript/TypeScript static dependency 
 > Repository: [github.com/AnushKamble/CodeScope](https://github.com/AnushKamble/CodeScope) · **Local-first MVP** (no public unauthenticated hosting)
 
 <p align="center">
-  <img src="docs/screenshots/01-graph-explorer.png" alt="CodeScope Interactive Dependency and Impact Graph Explorer" width="960" />
+  <img src="docs/screenshots/03-graph-explorer.png" alt="CodeScope Dedicated 3-Pane Cytoscape Graph Explorer" width="960" />
 </p>
 
 ## Table of Contents
@@ -39,15 +39,15 @@ CodeScope is a local-first, single-user JavaScript/TypeScript static dependency 
 
 All screenshots below were captured from the running CodeScope application analyzing the checked-in `sample-repo` fixture (`8` files, `6` resolved edges, `1` dynamic import warning).
 
-| Interactive Graph & Node Inspector | Test Impact Visualization (`src/math.js` modified) |
+| Workspace Home (`/`) | Impact Analysis Workflow (`.../impact`) |
 |---|---|
-| ![Node search and neighborhood inspector](docs/screenshots/02-node-inspector-search.png) | ![Test impact visualization](docs/screenshots/03-test-impact-visualization.png) |
-| *Search for `pricing.js`, inspect `in: 2 / out: 1` degrees, direct dependencies, dependents, and associated tests.* | *Modified file (`red`), affected modules (`amber`), and recommended tests (`purple diamonds`) rendered from backend impact results.* |
+| ![Workspace Home](docs/screenshots/01-workspace-home.png) | ![Impact Analysis Workflow](docs/screenshots/02-impact-analysis.png) |
+| *Persistent sidebar navigation, recent repositories, snapshot status, and CLI onboarding.* | *Step-by-step changed-file selection, affected modules, candidate tests, evidence paths, and export.* |
 
-| Recommendation Explanation Path | Snapshot Overview, Issues & Export |
+| Analysis Diagnostics (`.../diagnostics`) | Snapshot History (`.../history`) |
 |---|---|
-| ![Recommendation explanation path](docs/screenshots/04-explanation-path.png) | ![Snapshot overview and export preview](docs/screenshots/05-snapshot-issues-export.png) |
-| *Selecting `tests/checkout.test.js` isolates `src/math.js -> src/pricing.js -> src/checkout.ts -> tests/checkout.test.js`.* | *Surfaces `partial` coverage, `DYNAMIC_IMPORT` warnings, candidate test tables, and plain-text/JSON advisory exports.* |
+| ![Analysis Diagnostics](docs/screenshots/04-diagnostics.png) | ![Snapshot History](docs/screenshots/05-snapshot-history.png) |
+| *Categorized `DYNAMIC_IMPORT`, unresolved import, and syntax diagnostics with severity/category filters.* | *Immutable content-hashed snapshot records, file/byte totals, parser version, and job outcomes.* |
 
 ---
 

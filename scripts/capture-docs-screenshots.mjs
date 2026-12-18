@@ -46,44 +46,42 @@ try {
 
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await page.goto('http://127.0.0.1:4174');
 
-    const graphSection = page.getByRole('region', { name: 'Interactive dependency graph explorer' });
-    await graphSection.getByText('Showing 8 of 8 nodes and 6 of 6 edges').waitFor({ state: 'visible' });
-    await page.waitForTimeout(350);
-
-    // 1. Main interactive graph explorer
-    await graphSection.screenshot({ path: path.join(outDir, '01-graph-explorer.png') });
-
-    // 2. Node search & inspector (src/pricing.js)
-    await graphSection.getByLabel('Search graph files').fill('pricing.js');
-    await graphSection
-      .getByRole('region', { name: 'Graph search results' })
-      .getByRole('button', { name: 'src/pricing.js' })
-      .click();
+    // 1. Workspace Home
+    await page.goto('http://127.0.0.1:4174/');
+    await page.getByRole('region', { name: 'Recent repositories' }).waitFor({ state: 'visible' });
     await page.waitForTimeout(250);
-    await graphSection.screenshot({ path: path.join(outDir, '02-node-inspector-search.png') });
+    await page.screenshot({ path: path.join(outDir, '01-workspace-home.png') });
 
-    // 3. Test impact visualization (src/math.js modified)
-    await graphSection.getByRole('button', { name: 'Reset graph' }).click();
+    // 2. Impact Analysis
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Impact Analysis' }).click();
     await page.getByRole('checkbox', { name: /src\/math\.js/ }).check();
-    await page.getByRole('button', { name: /Analyze Impact \(1\)/ }).click();
-    await page.getByRole('heading', { name: /Candidate Tests \(2\)/ }).waitFor({ state: 'visible' });
-    await page.waitForTimeout(350);
-    await graphSection.screenshot({ path: path.join(outDir, '03-test-impact-visualization.png') });
-
-    // 4. Recommendation explanation path (tests/checkout.test.js)
-    const explainPanel = graphSection.getByRole('region', { name: 'Impact explanation panel' });
-    await explainPanel.getByRole('button', { name: 'tests/checkout.test.js' }).click();
+    await page.getByRole('button', { name: /Analyze impact \(1\)/ }).click();
+    await page.getByRole('region', { name: 'Recommendation evidence' }).waitFor({ state: 'visible' });
     await page.waitForTimeout(250);
-    await graphSection.screenshot({ path: path.join(outDir, '04-explanation-path.png') });
+    await page.screenshot({ path: path.join(outDir, '02-impact-analysis.png') });
 
-    // 5. Snapshot overview, issues & export preview
-    await page.getByRole('button', { name: 'Preview Export' }).click();
-    await page.getByLabel('Export preview').waitFor({ state: 'visible' });
-    await page.locator('.workspace-grid').screenshot({ path: path.join(outDir, '05-snapshot-issues-export.png') });
+    // 3. Dedicated 3-Pane Graph Explorer (with explanation path highlighted)
+    await page.getByRole('button', { name: 'Open in Graph Explorer' }).first().click();
+    const graphSection = page.getByRole('region', { name: 'Interactive dependency graph explorer' });
+    await graphSection.getByText('8/8 nodes').waitFor({ state: 'visible' });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(outDir, '03-graph-explorer.png') });
 
-    console.log('Captured 5 screenshots in docs/screenshots/');
+    // 4. Diagnostics
+    await page.getByRole('button', { name: /Diagnostics/ }).click();
+    await page.getByRole('region', { name: 'Diagnostics list' }).waitFor({ state: 'visible' });
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(outDir, '04-diagnostics.png') });
+
+    // 5. History
+    await page.getByRole('button', { name: /History/ }).click();
+    await page.getByRole('region', { name: 'Snapshot history table' }).waitFor({ state: 'visible' });
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(outDir, '05-snapshot-history.png') });
+
+    console.log('Captured 5 multi-page screenshots in docs/screenshots/');
   } finally {
     await browser.close();
   }

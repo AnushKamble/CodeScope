@@ -17,44 +17,46 @@ const CYTOSCAPE_STYLESHEET = [
       label: 'data(label)',
       'font-size': 10,
       'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      color: '#e2e8f0',
-      'text-outline-color': '#080c14',
+      color: '#E7EEF7',
+      'text-outline-color': '#080C12',
       'text-outline-width': 2,
       'text-valign': 'bottom',
       'text-margin-y': 6,
       'text-max-width': 110,
       'text-wrap': 'ellipsis',
-      'background-color': '#3b82f6',
+      'background-color': '#1E3A5F',
       'border-width': 2,
-      'border-color': '#93c5fd',
+      'border-color': '#72A7F8',
       width: 28,
-      height: 28,
-      shape: 'ellipse'
+      height: 24,
+      shape: 'round-rectangle'
     }
   },
   {
     selector: 'node[?isTest]',
     style: {
       shape: 'diamond',
-      'background-color': '#10b981',
-      'border-color': '#6ee7b7'
+      width: 28,
+      height: 28,
+      'background-color': '#2E1F4E',
+      'border-color': '#A78BFA'
     }
   },
   {
     selector: 'node[impactCategory = "modified"]',
     style: {
-      'background-color': '#ef4444',
-      'border-color': '#fecaca',
+      'background-color': '#452708',
+      'border-color': '#F59E0B',
       'border-width': 3,
       width: 34,
-      height: 34
+      height: 30
     }
   },
   {
     selector: 'node[impactCategory = "affected"]',
     style: {
-      'background-color': '#f59e0b',
-      'border-color': '#fde68a',
+      'background-color': '#0D3349',
+      'border-color': '#38BDF8',
       'border-width': 3
     }
   },
@@ -62,8 +64,8 @@ const CYTOSCAPE_STYLESHEET = [
     selector: 'node[impactCategory = "recommended_test"]',
     style: {
       shape: 'diamond',
-      'background-color': '#8b5cf6',
-      'border-color': '#ddd6fe',
+      'background-color': '#0F3B36',
+      'border-color': '#2DD4BF',
       'border-width': 3,
       width: 34,
       height: 34
@@ -73,8 +75,8 @@ const CYTOSCAPE_STYLESHEET = [
     selector: 'edge',
     style: {
       width: 1.75,
-      'line-color': '#475569',
-      'target-arrow-color': '#64748b',
+      'line-color': '#3D5068',
+      'target-arrow-color': '#64748B',
       'target-arrow-shape': 'triangle',
       'curve-style': 'bezier',
       'arrow-scale': 0.9
@@ -84,16 +86,16 @@ const CYTOSCAPE_STYLESHEET = [
     selector: 'edge[kind = "test_imports"]',
     style: {
       'line-style': 'dashed',
-      'line-color': '#10b981',
-      'target-arrow-color': '#10b981'
+      'line-color': '#A78BFA',
+      'target-arrow-color': '#A78BFA'
     }
   },
   {
     selector: 'edge[?isImpactEdge]',
     style: {
       width: 2.75,
-      'line-color': '#f59e0b',
-      'target-arrow-color': '#fbbf24'
+      'line-color': '#38BDF8',
+      'target-arrow-color': '#72A7F8'
     }
   },
   {
@@ -106,8 +108,7 @@ const CYTOSCAPE_STYLESHEET = [
     selector: 'node.highlighted',
     style: {
       opacity: 1,
-      'border-width': 3,
-      'border-color': '#a5b4fc'
+      'border-width': 3
     }
   },
   {
@@ -115,7 +116,7 @@ const CYTOSCAPE_STYLESHEET = [
     style: {
       opacity: 1,
       'border-width': 4,
-      'border-color': '#ffffff',
+      'border-color': '#E7EEF7',
       'font-weight': 'bold'
     }
   },
@@ -124,8 +125,8 @@ const CYTOSCAPE_STYLESHEET = [
     style: {
       opacity: 1,
       width: 3,
-      'line-color': '#818cf8',
-      'target-arrow-color': '#a5b4fc'
+      'line-color': '#72A7F8',
+      'target-arrow-color': '#72A7F8'
     }
   }
 ];
@@ -158,23 +159,42 @@ function getLayoutOptions(layoutName) {
   };
 }
 
-export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snapshotState }) {
+export function GraphExplorer({
+  graphData,
+  impactResult,
+  loading,
+  errorMsg,
+  snapshotState,
+  initialSelectedTest = null,
+  onAnalyzeFile,
+  onNotify
+}) {
   const containerRef = useRef(null);
   const cyRef = useRef(null);
 
   const [filters, setFilters] = useState(DEFAULT_GRAPH_FILTERS);
   const [searchQuery, setSearchQuery] = useState('');
   const [layoutName, setLayoutName] = useState('breadthfirst');
-  const [selectedPath, setSelectedPath] = useState(null);
+  const [selectedPath, setSelectedPath] = useState(initialSelectedTest);
   const [selectedEdge, setSelectedEdge] = useState(null);
   const [hoverInfo, setHoverInfo] = useState(null);
-  const [neighborhoodMode, setNeighborhoodMode] = useState('all');
-  const [activeRecTest, setActiveRecTest] = useState(null);
+  const [neighborhoodMode, setNeighborhoodMode] = useState(initialSelectedTest ? 'paths' : 'all');
+  const [activeRecTest, setActiveRecTest] = useState(initialSelectedTest);
   const [activeReasonIdx, setActiveReasonIdx] = useState(0);
+
+  const [showLeftBrowser, setShowLeftBrowser] = useState(true);
+  const [showRightInspector, setShowRightInspector] = useState(true);
+  const [showHowToRead, setShowHowToRead] = useState(false);
 
   const model = useMemo(() => buildGraphModel(graphData, impactResult), [graphData, impactResult]);
   const filteredModel = useMemo(() => filterGraphModel(model, filters), [model, filters]);
   const searchMatches = useMemo(() => searchGraphNodes(model.nodes, searchQuery), [model.nodes, searchQuery]);
+
+  const browserFiles = useMemo(() => {
+    if (!searchQuery.trim()) return filteredModel.nodes;
+    const matchIds = new Set(searchMatches.map((n) => n.id));
+    return filteredModel.nodes.filter((n) => matchIds.has(n.id));
+  }, [filteredModel.nodes, searchQuery, searchMatches]);
 
   const selectedNode = useMemo(
     () => model.nodes.find((n) => n.path === selectedPath) || null,
@@ -196,6 +216,14 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
     if (!impactResult || !activeRecTest) return null;
     return impactResult.recommendations.find((r) => r.testPath === activeRecTest) || null;
   }, [impactResult, activeRecTest]);
+
+  useEffect(() => {
+    if (initialSelectedTest) {
+      setActiveRecTest(initialSelectedTest);
+      setSelectedPath(initialSelectedTest);
+      setNeighborhoodMode('paths');
+    }
+  }, [initialSelectedTest]);
 
   // Initialize Cytoscape once
   useEffect(() => {
@@ -244,14 +272,22 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
     const handleMouseOver = (evt) => {
       const data = evt.target.data();
       if (evt.target.isNode()) {
-        setHoverInfo(`${data.path} (${data.isTest ? 'test' : 'source'} · in:${data.inDegree} out:${data.outDegree})`);
+        setHoverInfo(
+          `${data.path} (${data.isTest ? 'test' : 'source'} · in:${data.inDegree} out:${data.outDegree})`
+        );
       } else {
         setHoverInfo(`${data.source} -> ${data.target} [${data.kind}]`);
       }
     };
 
-    const handleMouseOut = () => {
-      setHoverInfo(null);
+    const handleMouseOut = () => setHoverInfo(null);
+
+    const handleKeyDown = (evt) => {
+      if (evt.key === 'Escape') {
+        setSelectedPath(null);
+        setSelectedEdge(null);
+        setActiveRecTest(null);
+      }
     };
 
     cy.on('tap', 'node', handleNodeTap);
@@ -259,9 +295,11 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
     cy.on('tap', handleBgTap);
     cy.on('mouseover', 'node, edge', handleMouseOver);
     cy.on('mouseout', 'node, edge', handleMouseOut);
+    window.addEventListener('keydown', handleKeyDown);
     cyRef.current = cy;
 
     return () => {
+      window.removeEventListener('keydown', handleKeyDown);
       cy.off('tap', 'node', handleNodeTap);
       cy.off('tap', 'edge', handleEdgeTap);
       cy.off('tap', handleBgTap);
@@ -271,6 +309,14 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
       cyRef.current = null;
     };
   }, []);
+
+  // Resize Cytoscape when drawers collapse/expand
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (cy) {
+      cy.resize();
+    }
+  }, [showLeftBrowser, showRightInspector]);
 
   // Sync filtered elements into Cytoscape
   useEffect(() => {
@@ -322,21 +368,15 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
       cy.elements().addClass('dimmed');
       for (const nodeId of highlightedNodeIds) {
         const el = cy.getElementById(nodeId);
-        if (el.nonempty()) {
-          el.removeClass('dimmed').addClass('highlighted');
-        }
+        if (el.nonempty()) el.removeClass('dimmed').addClass('highlighted');
       }
       for (const edgeId of highlightedEdgeIds) {
         const el = cy.getElementById(edgeId);
-        if (el.nonempty()) {
-          el.removeClass('dimmed').addClass('highlighted');
-        }
+        if (el.nonempty()) el.removeClass('dimmed').addClass('highlighted');
       }
       if (selectedPath) {
         const sel = cy.getElementById(selectedPath);
-        if (sel.nonempty()) {
-          sel.addClass('selected-node');
-        }
+        if (sel.nonempty()) sel.addClass('selected-node');
       }
     });
   }, [filteredModel, selectedPath, selectedEdge, neighborhoodMode, activeRecommendation, activeReasonIdx]);
@@ -389,128 +429,59 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
     setFilters((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
+  async function copyRelativePath(p) {
+    try {
+      await navigator.clipboard.writeText(p);
+      onNotify?.(`Copied "${p}"`);
+    } catch {
+      onNotify?.('Copy failed');
+    }
+  }
+
   const isEmpty = !loading && model.nodes.length === 0;
+  const panesClass = `graph-panes ${showLeftBrowser ? '' : 'no-left'} ${showRightInspector ? '' : 'no-right'}`;
 
   return (
-    <section className="panel" aria-label="Interactive dependency graph explorer">
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Interactive Dependency & Impact Graph</h2>
-          <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
-            Showing {filteredModel.nodes.length} of {model.totalNodes} nodes and {filteredModel.edges.length} of{' '}
-            {model.totalEdges} edges
-          </p>
-        </div>
-        <div className="row">
-          <button
-            type="button"
-            className="secondary"
-            title="Zoom in"
-            aria-label="Zoom in"
-            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 1.25)}
-          >
-            Zoom +
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Zoom out"
-            aria-label="Zoom out"
-            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 0.8)}
-          >
-            Zoom -
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Fit complete graph to viewport"
-            aria-label="Fit graph to view"
-            onClick={() => cyRef.current?.fit(undefined, 28)}
-          >
-            Fit
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Recalculate node positions"
-            aria-label="Recalculate layout"
-            onClick={handleRecalculateLayout}
-          >
-            Recalculate Layout
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Reset filters, selection, and zoom"
-            aria-label="Reset graph"
-            onClick={handleResetGraph}
-          >
-            Reset Graph
-          </button>
-        </div>
-      </div>
-
-      {model.truncated && (
-        <div className="banner banner-warn" style={{ marginBottom: '0.75rem' }}>
-          Graph view is bounded ({model.nodes.length} of {model.totalNodes} files shown). Use search or
-          focus path to inspect specific neighborhoods.
-        </div>
-      )}
-
-      {(snapshotState === 'queued' || snapshotState === 'running') && (
-        <div className="banner banner-warn" style={{ marginBottom: '0.75rem' }}>
-          Analysis is currently {snapshotState}; graph relationships may be incomplete until indexing finishes.
-        </div>
-      )}
-
-      {errorMsg && (
-        <div role="alert" className="banner banner-err" style={{ marginBottom: '0.75rem' }}>
-          {errorMsg}
-        </div>
-      )}
-
+    <section className="graph-workspace" aria-label="Interactive dependency graph explorer">
+      {/* Toolbar */}
       <div className="graph-toolbar">
-        <div className="row" style={{ flex: 1, minWidth: 220 }}>
+        <div className="row" style={{ flex: 1, minWidth: 260 }}>
           <input
-            type="text"
+            type="search"
             aria-label="Search graph files"
-            placeholder="Search by file name, path, or extension..."
+            placeholder="Search files by name, path, or extension..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ flex: 1, minWidth: 200 }}
+            style={{ flex: 1, minWidth: 180 }}
           />
           <select
             aria-label="Graph layout"
+            title="Select graph layout"
             value={layoutName}
             onChange={(e) => setLayoutName(e.target.value)}
           >
-            <option value="breadthfirst">Breadth-first (Hierarchy)</option>
-            <option value="cose">Force-directed (CoSE)</option>
-            <option value="concentric">Concentric</option>
+            <option value="breadthfirst">Dependency (Breadth-first)</option>
+            <option value="cose">Network (Force-directed)</option>
+            <option value="concentric">Compact (Concentric)</option>
           </select>
         </div>
 
         <div className="row" role="group" aria-label="Graph filters">
-          <label className="row" style={{ fontSize: '0.8rem' }}>
-            <input type="checkbox" checked={filters.showSource} onChange={() => toggleFilter('showSource')} />
-            Source files
-          </label>
-          <label className="row" style={{ fontSize: '0.8rem' }}>
-            <input type="checkbox" checked={filters.showTests} onChange={() => toggleFilter('showTests')} />
-            Test files
-          </label>
-          <label className="row" style={{ fontSize: '0.8rem' }}>
-            <input type="checkbox" checked={filters.showImports} onChange={() => toggleFilter('showImports')} />
-            Import edges
-          </label>
-          <label className="row" style={{ fontSize: '0.8rem' }}>
-            <input
-              type="checkbox"
-              checked={filters.showTestImports}
-              onChange={() => toggleFilter('showTestImports')}
-            />
-            Test edges
-          </label>
+          {[
+            ['showSource', 'Source'],
+            ['showTests', 'Tests'],
+            ['showImports', 'Imports'],
+            ['showTestImports', 'Test edges']
+          ].map(([key, label]) => (
+            <label key={key} className="row" style={{ fontSize: '0.8rem' }}>
+              <input
+                type="checkbox"
+                checked={filters[key]}
+                onChange={() => toggleFilter(key)}
+              />
+              {label}
+            </label>
+          ))}
           <label className="row" style={{ fontSize: '0.8rem' }}>
             <input
               type="checkbox"
@@ -526,59 +497,159 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
               checked={filters.uncertainOnly}
               onChange={() => toggleFilter('uncertainOnly')}
             />
-            Uncertain/partial only
+            Uncertain
           </label>
+        </div>
+
+        <div className="row">
+          <button
+            type="button"
+            className="secondary"
+            title="Zoom in"
+            aria-label="Zoom in"
+            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 1.25)}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            title="Zoom out"
+            aria-label="Zoom out"
+            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 0.8)}
+          >
+            -
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            title="Fit graph to viewport"
+            aria-label="Fit graph to view"
+            onClick={() => cyRef.current?.fit(undefined, 28)}
+          >
+            Fit
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            title="Re-run layout"
+            aria-label="Recalculate layout"
+            onClick={handleRecalculateLayout}
+          >
+            Layout
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            title="Reset filters, selection, and view"
+            aria-label="Reset graph"
+            onClick={handleResetGraph}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            className={showLeftBrowser ? 'pill-active' : 'secondary'}
+            aria-label="Toggle file browser"
+            onClick={() => setShowLeftBrowser((v) => !v)}
+          >
+            Files
+          </button>
+          <button
+            type="button"
+            className={showRightInspector ? 'pill-active' : 'secondary'}
+            aria-label="Toggle inspector"
+            onClick={() => setShowRightInspector((v) => !v)}
+          >
+            Inspector
+          </button>
+          <button
+            type="button"
+            className={showHowToRead ? 'pill-active' : 'secondary'}
+            onClick={() => setShowHowToRead((v) => !v)}
+          >
+            Legend &amp; Help
+          </button>
         </div>
       </div>
 
-      {searchQuery.trim() && (
-        <section className="graph-search-results" aria-label="Graph search results">
-          {searchMatches.length === 0 ? (
-            <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-              No matching files for "{searchQuery}".
-            </span>
-          ) : (
-            <div className="row">
-              {searchMatches.slice(0, 12).map((node) => (
-                <button
-                  key={node.id}
-                  type="button"
-                  className="secondary mono"
-                  onClick={() => focusNode(node.path)}
-                >
-                  {node.path}
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
+      {showHowToRead && (
+        <div className="banner" role="note">
+          <strong>How to read this graph:</strong> An arrow <code>A -&gt; B</code> means file{' '}
+          <code>A</code> statically imports/depends on file <code>B</code>. Solid edges are source{' '}
+          <code>imports</code>; dashed violet edges are <code>test_imports</code>. Unresolved
+          imports appear in the inspector rather than as fabricated nodes.
+        </div>
       )}
 
-      <div className="graph-legend" aria-label="Graph legend">
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background: '#3b82f6' }} /> Source file
-        </span>
-        <span className="legend-item">
-          <span className="legend-dot legend-diamond" style={{ background: '#10b981' }} /> Test file
-        </span>
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background: '#ef4444' }} /> Modified file
-        </span>
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background: '#f59e0b' }} /> Affected dependency
-        </span>
-        <span className="legend-item">
-          <span className="legend-dot legend-diamond" style={{ background: '#8b5cf6' }} /> Recommended test
-        </span>
-      </div>
+      {model.truncated && (
+        <div className="banner banner-warn">
+          Showing {model.nodes.length} of {model.totalNodes} files (bounded view). Use search to
+          locate specific modules.
+        </div>
+      )}
 
-      <div className="graph-layout">
-        <div className="graph-canvas-wrap">
+      {(snapshotState === 'queued' || snapshotState === 'running') && (
+        <div className="banner banner-warn">
+          Indexing is currently {snapshotState}; graph relationships may be incomplete.
+        </div>
+      )}
+
+      {errorMsg && (
+        <div role="alert" className="banner banner-err">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* 3-Pane Desktop Workspace */}
+      <div className={panesClass}>
+        {showLeftBrowser && (
+          <aside className="graph-browser" aria-label="Graph file browser">
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <strong style={{ fontSize: '0.86rem' }}>Files</strong>
+              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                {filteredModel.nodes.length}/{model.totalNodes} nodes · {filteredModel.edges.length}/
+                {model.totalEdges} edges
+              </span>
+            </div>
+
+            {searchQuery.trim() && searchMatches.length === 0 ? (
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                No matching files for "{searchQuery}".
+              </div>
+            ) : (
+              <div className="stack" style={{ gap: '0.25rem' }}>
+                {browserFiles.map((node) => (
+                  <button
+                    key={node.id}
+                    type="button"
+                    className={selectedPath === node.path ? 'pill-active mono' : 'secondary mono'}
+                    style={{
+                      justifyContent: 'space-between',
+                      fontSize: '0.78rem',
+                      padding: '0.32rem 0.5rem'
+                    }}
+                    onClick={() => focusNode(node.path)}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {node.path}
+                    </span>
+                    <span>{node.isTest ? 'T' : 'S'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Center Cytoscape Canvas */}
+        <div className="graph-center">
           {hoverInfo && <div className="graph-tooltip mono">{hoverInfo}</div>}
           {loading && <div className="graph-overlay">Loading graph...</div>}
           {isEmpty && (
             <div className="graph-overlay">
-              No files or dependencies available to display for this snapshot.
+              <strong>No graph elements to display</strong>
+              <span>Import a repository snapshot or clear active filters to view nodes.</span>
             </div>
           )}
           <div
@@ -587,154 +658,196 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
             role="img"
             aria-label="Cytoscape dependency and test impact graph"
           />
+          <div className="graph-legend-bar" aria-label="Graph legend">
+            <span className="legend-item">
+              <span className="legend-dot" style={{ background: 'var(--source-color)' }} /> Source
+            </span>
+            <span className="legend-item">
+              <span className="legend-dot legend-diamond" style={{ background: 'var(--test-color)' }} /> Test
+            </span>
+            <span className="legend-item">
+              <span className="legend-dot" style={{ background: 'var(--modified-color)' }} /> Modified
+            </span>
+            <span className="legend-item">
+              <span className="legend-dot" style={{ background: 'var(--affected-color)' }} /> Affected
+            </span>
+            <span className="legend-item">
+              <span className="legend-dot legend-diamond" style={{ background: 'var(--recommended-color)' }} /> Candidate Test
+            </span>
+            <span className="legend-item" style={{ marginLeft: 'auto', color: 'var(--text-muted)' }}>
+              A -&gt; B means A imports B
+            </span>
+          </div>
         </div>
 
-        <div className="graph-side">
-          <section className="panel" aria-label="Selected node details">
-            <h3 style={{ marginTop: 0, fontSize: '0.95rem' }}>
-              {selectedEdge ? 'Edge Details' : 'Node Details'}
-            </h3>
-            {selectedEdge ? (
-              <div style={{ fontSize: '0.84rem' }}>
-                <div className="mono">
-                  {selectedEdge.source} -&gt; {selectedEdge.target}
-                </div>
-                <p style={{ margin: '0.35rem 0', color: 'var(--muted)' }}>
-                  Relationship: <span className="mono">{selectedEdge.kind}</span> · Confidence:{' '}
-                  <span className="mono">{selectedEdge.confidence}</span>
-                </p>
-                {selectedEdge.evidenceLine && (
-                  <p style={{ margin: 0, color: 'var(--muted)' }}>
-                    AST Evidence: line {selectedEdge.evidenceLine}, column {selectedEdge.evidenceColumn || 1}
-                  </p>
-                )}
-              </div>
-            ) : !selectedNode ? (
-              <p style={{ fontSize: '0.84rem', color: 'var(--muted)', margin: 0 }}>
-                Select a node or edge in the graph, or search for a file to inspect its dependencies,
-                dependents, and associated tests.
-              </p>
-            ) : (
-              <div style={{ fontSize: '0.84rem' }}>
-                <div className="mono" style={{ fontWeight: 600 }}>
-                  {selectedNode.path}
-                </div>
-                <p style={{ margin: '0.35rem 0', color: 'var(--muted)' }}>
-                  Type: {selectedNode.isTest ? 'Test' : 'Source'} ({selectedNode.extension || 'unknown'}) ·
-                  State: {selectedNode.parseState} · In: {selectedNode.inDegree} · Out: {selectedNode.outDegree}
-                </p>
+        {/* Right Contextual Inspector */}
+        {showRightInspector && (
+          <aside className="graph-inspector" aria-label="Graph inspector">
+            <section className="nested-card stack" aria-label="Selected node details">
+              <h2 style={{ margin: 0, fontSize: '0.92rem' }}>
+                {selectedEdge ? 'Edge Details' : selectedNode ? 'Node Inspector' : 'Explore the Graph'}
+              </h2>
 
-                <div className="row" style={{ margin: '0.5rem 0' }} role="group" aria-label="Neighborhood mode">
-                  {[
-                    ['all', 'All Neighbors'],
-                    ['dependencies', 'Dependencies'],
-                    ['dependents', 'Dependents'],
-                    ['tests', 'Connected Tests']
-                  ].map(([modeKey, label]) => (
+              {selectedEdge ? (
+                <div className="stack" style={{ fontSize: '0.82rem' }}>
+                  <div className="mono">
+                    {selectedEdge.source} -&gt; {selectedEdge.target}
+                  </div>
+                  <div style={{ color: 'var(--text-secondary)' }}>
+                    Type: <span className="mono">{selectedEdge.kind}</span> · Confidence:{' '}
+                    <span className="mono">{selectedEdge.confidence}</span>
+                  </div>
+                  {selectedEdge.evidenceLine && (
+                    <div style={{ color: 'var(--text-secondary)' }}>
+                      AST Evidence: line {selectedEdge.evidenceLine}, col {selectedEdge.evidenceColumn || 1}
+                    </div>
+                  )}
+                </div>
+              ) : !selectedNode ? (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Click a node or edge, or pick a file on the left, to inspect its dependencies,
+                  dependents, and associated tests. Press Escape to clear selection.
+                </p>
+              ) : (
+                <div className="stack" style={{ fontSize: '0.82rem' }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <span className="mono" style={{ fontWeight: 600 }}>
+                      {selectedNode.path}
+                    </span>
                     <button
-                      key={modeKey}
                       type="button"
-                      className={neighborhoodMode === modeKey ? 'filter-pill-active' : 'secondary'}
-                      onClick={() => setNeighborhoodMode(modeKey)}
+                      className="secondary"
+                      style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
+                      onClick={() => copyRelativePath(selectedNode.path)}
                     >
-                      {label}
+                      Copy path
                     </button>
-                  ))}
-                </div>
+                  </div>
 
-                <div>
-                  <strong>Direct Dependencies ({selectedNeighbors.dependencies.length}):</strong>
-                  <ul className="compact-list">
-                    {selectedNeighbors.dependencies.map((d) => (
-                      <li key={d.path} className="mono">
-                        <button
-                          type="button"
-                          className="secondary mono"
-                          style={{ padding: '0.1rem 0.4rem', fontSize: '0.78rem' }}
-                          onClick={() => focusNode(d.path)}
-                        >
-                          {d.path}
-                        </button>{' '}
-                        ({d.kind})
-                      </li>
+                  <div style={{ color: 'var(--text-secondary)' }}>
+                    {selectedNode.isTest ? 'Test file' : 'Source file'} ({selectedNode.extension || '?'}) ·{' '}
+                    State: {selectedNode.parseState} · In: {selectedNode.inDegree} · Out:{' '}
+                    {selectedNode.outDegree}
+                  </div>
+
+                  <div className="row" role="group" aria-label="Neighborhood mode">
+                    {[
+                      ['all', 'All'],
+                      ['dependencies', 'Dependencies'],
+                      ['dependents', 'Dependents'],
+                      ['tests', 'Tests']
+                    ].map(([modeKey, label]) => (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        className={neighborhoodMode === modeKey ? 'pill-active' : 'secondary'}
+                        style={{ padding: '0.25rem 0.5rem', fontSize: '0.76rem' }}
+                        onClick={() => setNeighborhoodMode(modeKey)}
+                      >
+                        {label}
+                      </button>
                     ))}
-                  </ul>
-                </div>
+                  </div>
 
-                <div>
-                  <strong>Direct Dependents ({selectedNeighbors.dependents.length}):</strong>
-                  <ul className="compact-list">
-                    {selectedNeighbors.dependents.map((d) => (
-                      <li key={d.path} className="mono">
-                        <button
-                          type="button"
-                          className="secondary mono"
-                          style={{ padding: '0.1rem 0.4rem', fontSize: '0.78rem' }}
-                          onClick={() => focusNode(d.path)}
-                        >
-                          {d.path}
-                        </button>{' '}
-                        ({d.kind})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {selectedNode.associatedTests.length > 0 && (
                   <div>
-                    <strong>Associated Tests:</strong>
+                    <strong>Dependencies ({selectedNeighbors.dependencies.length})</strong>
                     <ul className="compact-list">
-                      {selectedNode.associatedTests.map((t) => (
-                        <li key={t} className="mono">
-                          {t}
+                      {selectedNeighbors.dependencies.map((d) => (
+                        <li key={d.path} className="mono">
+                          <button
+                            type="button"
+                            className="secondary mono"
+                            style={{ padding: '0.1rem 0.35rem', fontSize: '0.75rem' }}
+                            onClick={() => focusNode(d.path)}
+                          >
+                            {d.path}
+                          </button>{' '}
+                          ({d.kind})
                         </li>
                       ))}
                     </ul>
                   </div>
-                )}
 
-                {selectedNode.unresolvedImports.length > 0 && (
-                  <div className="banner banner-warn" style={{ marginTop: '0.5rem', padding: '0.5rem' }}>
-                    <strong>Unresolved Imports ({selectedNode.unresolvedImports.length}):</strong>
+                  <div>
+                    <strong>Dependents ({selectedNeighbors.dependents.length})</strong>
                     <ul className="compact-list">
-                      {selectedNode.unresolvedImports.map((u, idx) => (
-                        <li key={idx} className="mono">
-                          {u.specifier}
+                      {selectedNeighbors.dependents.map((d) => (
+                        <li key={d.path} className="mono">
+                          <button
+                            type="button"
+                            className="secondary mono"
+                            style={{ padding: '0.1rem 0.35rem', fontSize: '0.75rem' }}
+                            onClick={() => focusNode(d.path)}
+                          >
+                            {d.path}
+                          </button>{' '}
+                          ({d.kind})
                         </li>
                       ))}
                     </ul>
                   </div>
-                )}
-              </div>
-            )}
-          </section>
 
-          <section className="panel" aria-label="Impact explanation panel">
-            <h3 style={{ marginTop: 0, fontSize: '0.95rem' }}>Impact & Explanation Paths</h3>
-            {!impactResult ? (
-              <p style={{ fontSize: '0.84rem', color: 'var(--muted)', margin: 0 }}>
-                Select modified files in the Impact Explorer and click Analyze Impact to highlight
-                affected modules and recommended tests.
-              </p>
-            ) : (
-              <div style={{ fontSize: '0.84rem' }}>
-                <div>
-                  <strong>Modified ({impactResult.changedFiles.length}):</strong>{' '}
-                  <span className="mono">{impactResult.changedFiles.join(', ')}</span>
+                  {selectedNode.associatedTests.length > 0 && (
+                    <div>
+                      <strong>Associated Tests</strong>
+                      <ul className="compact-list">
+                        {selectedNode.associatedTests.map((t) => (
+                          <li key={t} className="mono">
+                            {t}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {selectedNode.unresolvedImports.length > 0 && (
+                    <div className="banner banner-warn" style={{ padding: '0.45rem' }}>
+                      <strong>Unresolved Imports ({selectedNode.unresolvedImports.length})</strong>
+                      <ul className="compact-list">
+                        {selectedNode.unresolvedImports.map((u, idx) => (
+                          <li key={idx} className="mono">
+                            {u.specifier}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {onAnalyzeFile && (
+                    <button type="button" onClick={() => onAnalyzeFile(selectedNode.path)}>
+                      Analyze Impact for File
+                    </button>
+                  )}
                 </div>
-                <div style={{ marginTop: '0.5rem' }}>
-                  <strong>Recommended Tests ({impactResult.recommendations.length}):</strong>
+              )}
+            </section>
+
+            <section className="nested-card stack" aria-label="Impact explanation panel">
+              <h2 style={{ margin: 0, fontSize: '0.92rem' }}>Impact &amp; Explanation Paths</h2>
+              {!impactResult ? (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Run Impact Analysis or click &ldquo;Analyze Impact for File&rdquo; on a node to
+                  highlight affected modules and evidence paths.
+                </p>
+              ) : (
+                <div className="stack" style={{ fontSize: '0.82rem' }}>
+                  <div>
+                    <strong>Modified:</strong>{' '}
+                    <span className="mono">{impactResult.changedFiles.join(', ')}</span>
+                  </div>
                   {impactResult.recommendations.length === 0 ? (
-                    <p style={{ color: 'var(--muted)' }}>
-                      No tests reached via static imports. Unselected tests must not be assumed safe to skip.
-                    </p>
+                    <div style={{ color: 'var(--text-secondary)' }}>
+                      No candidate tests reached via static imports. Unselected tests must not be
+                      assumed safe to skip.
+                    </div>
                   ) : (
-                    <div className="row" style={{ marginTop: '0.35rem' }}>
+                    <div className="row">
                       {impactResult.recommendations.map((rec) => (
                         <button
                           key={rec.testPath}
                           type="button"
-                          className={activeRecTest === rec.testPath ? 'filter-pill-active' : 'secondary'}
+                          className={activeRecTest === rec.testPath ? 'pill-active' : 'secondary'}
+                          style={{ padding: '0.25rem 0.5rem', fontSize: '0.76rem' }}
                           onClick={() => handleSelectRecommendation(rec.testPath)}
                         >
                           <span className="mono">{rec.testPath}</span>
@@ -742,42 +855,36 @@ export function GraphExplorer({ graphData, impactResult, loading, errorMsg, snap
                       ))}
                     </div>
                   )}
-                </div>
 
-                {activeRecommendation && (
-                  <div className="banner" style={{ marginTop: '0.65rem' }}>
-                    <div>
-                      <strong>Explanation for </strong>
-                      <span className="mono">{activeRecommendation.testPath}</span>
-                      <span> ({activeRecommendation.uncertainty})</span>
-                    </div>
-                    {activeRecommendation.reasons.map((r, idx) => (
-                      <div key={idx} style={{ marginTop: '0.35rem' }}>
+                  {activeRecommendation && (
+                    <div className="stack" style={{ borderTop: '1px solid var(--border)', paddingTop: '0.5rem' }}>
+                      <div>
+                        <strong>Explanation ({activeRecommendation.uncertainty})</strong>
+                      </div>
+                      {activeRecommendation.reasons.map((r, idx) => (
                         <button
+                          key={idx}
                           type="button"
-                          className={activeReasonIdx === idx ? 'filter-pill-active' : 'secondary'}
-                          style={{ padding: '0.25rem 0.5rem', fontSize: '0.78rem' }}
+                          className={activeReasonIdx === idx ? 'pill-active mono' : 'secondary mono'}
+                          style={{ padding: '0.25rem 0.45rem', fontSize: '0.75rem', textAlign: 'left' }}
                           onClick={() => {
                             setActiveReasonIdx(idx);
                             setNeighborhoodMode('paths');
                           }}
                         >
-                          Path {idx + 1}: {r.path.join(' -> ')}
+                          {r.path.join(' -> ')}
                         </button>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: '0.15rem' }}>
-                          Edges: {r.edgeKinds.join(' -> ')}
-                        </div>
+                      ))}
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {ADVISORY_DISCLAIMER}
                       </div>
-                    ))}
-                    <p style={{ fontSize: '0.75rem', color: 'var(--muted)', margin: '0.5rem 0 0' }}>
-                      {ADVISORY_DISCLAIMER} Static import edges do not guarantee runtime execution.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          </aside>
+        )}
       </div>
     </section>
   );
