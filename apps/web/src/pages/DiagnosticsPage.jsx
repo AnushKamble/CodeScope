@@ -8,13 +8,31 @@ import {
   StatusBadge
 } from '../components/common/CommonUi.jsx';
 
-const CATEGORY_LABELS = {
-  SYNTAX_ERROR: 'Syntax / Parser Error',
-  UNRESOLVED_IMPORT: 'Unresolved Local Import',
-  DYNAMIC_IMPORT: 'Dynamic import()',
-  DYNAMIC_REQUIRE: 'Dynamic require()',
-  JOB_TIMEOUT: 'Worker Timeout',
-  WORKER_ERROR: 'Worker Failure'
+const CATEGORY_INFO = {
+  SYNTAX_ERROR: {
+    label: 'Syntax / Parser Error',
+    explanation: 'TypeScript Compiler API reported a syntax diagnostic; partial or zero edges extracted.'
+  },
+  UNRESOLVED_IMPORT: {
+    label: 'Unresolved Local Import',
+    explanation: 'Relative or alias import target was not found in the imported snapshot.'
+  },
+  DYNAMIC_IMPORT: {
+    label: 'Dynamic import()',
+    explanation: 'Runtime import() expression cannot be statically resolved to a fixed file.'
+  },
+  DYNAMIC_REQUIRE: {
+    label: 'Dynamic require()',
+    explanation: 'Non-literal require() call cannot be statically resolved.'
+  },
+  JOB_TIMEOUT: {
+    label: 'Worker Timeout',
+    explanation: 'Indexing job exceeded the worker time limit before completion.'
+  },
+  WORKER_ERROR: {
+    label: 'Worker Failure',
+    explanation: 'Indexing worker terminated with an error without executing repository code.'
+  }
 };
 
 export function DiagnosticsPage({
@@ -70,14 +88,20 @@ export function DiagnosticsPage({
     );
   }
 
-  const errorCount = issues.filter((i) => i.severity === 'error').length;
-  const warningCount = issues.filter((i) => i.severity === 'warning').length;
+  const parsedCount = snapshot.coverage?.parsedFiles ?? 0;
+  const partialOrErrorCount =
+    (snapshot.coverage?.partialFiles ?? 0) + (snapshot.coverage?.errorFiles ?? 0);
+
+  function openFileInGraph(filePath) {
+    const base = buildPath('graph', { repositoryId: repo?.id, snapshotId: snapshot.id });
+    onNavigate(`${base}?focus=${encodeURIComponent(filePath)}`);
+  }
 
   return (
     <div className="page-container">
       <PageHeader
         title="Analysis Diagnostics"
-        subtitle={`Static-analysis limitations and parse issues for snapshot #${snapshot.contentHash.slice(0, 8)}`}
+        subtitle={`Static parsing coverage and limitations for snapshot #${snapshot.contentHash.slice(0, 8)}`}
         actions={
           <button
             type="button"
@@ -93,25 +117,29 @@ export function DiagnosticsPage({
 
       <div className="metrics-row">
         <div className="metric-box">
-          <div className="metric-label">Total Diagnostics</div>
+          <div className="metric-label">Eligible Files</div>
+          <div className="metric-value">{snapshot.fileCount}</div>
+        </div>
+        <div className="metric-box">
+          <div className="metric-label">Parsed Cleanly</div>
+          <div className="metric-value">{parsedCount}</div>
+        </div>
+        <div className="metric-box">
+          <div className="metric-label">Partial / Failed</div>
+          <div className="metric-value" style={{ color: 'var(--warn-color)' }}>
+            {partialOrErrorCount}
+          </div>
+        </div>
+        <div className="metric-box">
+          <div className="metric-label">Recorded Issues</div>
           <div className="metric-value">{issues.length}</div>
         </div>
-        <div className="metric-box">
-          <div className="metric-label">Errors</div>
-          <div className="metric-value" style={{ color: 'var(--error-color)' }}>
-            {errorCount}
-          </div>
-        </div>
-        <div className="metric-box">
-          <div className="metric-label">Warnings</div>
-          <div className="metric-value" style={{ color: 'var(--warn-color)' }}>
-            {warningCount}
-          </div>
-        </div>
-        <div className="metric-box">
-          <div className="metric-label">Categories</div>
-          <div className="metric-value">{categories.length}</div>
-        </div>
+      </div>
+
+      <div className="banner">
+        <strong>Coverage note:</strong> Parsing counts describe supported static syntax extraction,
+        not certainty about runtime dependencies. External package imports (e.g. npm packages) are
+        classified separately from unresolved local imports.
       </div>
 
       <div className="row">
@@ -141,7 +169,7 @@ export function DiagnosticsPage({
           <option value="all">All categories</option>
           {categories.map((c) => (
             <option key={c} value={c}>
-              {CATEGORY_LABELS[c] || c}
+              {CATEGORY_INFO[c]?.label || c}
             </option>
           ))}
         </select>
@@ -167,27 +195,49 @@ export function DiagnosticsPage({
               <thead>
                 <tr>
                   <th>Severity</th>
-                  <th>Category</th>
+                  <th>Category &amp; Explanation</th>
                   <th>File</th>
                   <th>Details</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((issue) => (
-                  <tr key={issue.id}>
-                    <td>
-                      <StatusBadge status={issue.severity} />
-                    </td>
-                    <td>
-                      <div>{CATEGORY_LABELS[issue.code] || issue.code}</div>
-                      <div className="mono" style={{ color: 'var(--text-muted)' }}>
-                        {issue.code}
-                      </div>
-                    </td>
-                    <td className="mono">{issue.filePath || '-'}</td>
-                    <td>{issue.message}</td>
-                  </tr>
-                ))}
+                {filtered.map((issue) => {
+                  const info = CATEGORY_INFO[issue.code];
+                  return (
+                    <tr key={issue.id}>
+                      <td>
+                        <StatusBadge status={issue.severity} />
+                      </td>
+                      <td>
+                        <div>{info?.label || issue.code}</div>
+                        <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                          {issue.code}
+                        </div>
+                        {info?.explanation && (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                            {info.explanation}
+                          </div>
+                        )}
+                      </td>
+                      <td className="mono">{issue.filePath || '-'}</td>
+                      <td>{issue.message}</td>
+                      <td>
+                        {issue.filePath ? (
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => openFileInGraph(issue.filePath)}
+                          >
+                            Open in Graph
+                          </button>
+                        ) : (
+                          '-'
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

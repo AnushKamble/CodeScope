@@ -25,6 +25,7 @@ export function GraphExplorerPage({
 
   const changedParam = query?.get('changed') || '';
   const testParam = query?.get('test') || null;
+  const focusParam = query?.get('focus') || null;
 
   useEffect(() => {
     setFocusedGraph(null);
@@ -145,7 +146,7 @@ export function GraphExplorerPage({
         loading={loading || focusLoading}
         errorMsg={impactError}
         snapshotState={snapshot.state}
-        initialSelectedTest={testParam}
+        initialSelectedTest={testParam || focusParam}
         focusPath={focusPath}
         onClearFocus={handleClearFocus}
         onClearImpact={() => setImpactResult(null)}
