@@ -11,6 +11,8 @@ export function RepositoryOverviewPage({
   repo,
   snapshot,
   graphData,
+  graphError,
+  onRetryGraph,
   issues,
   loading,
   error,
@@ -83,6 +85,13 @@ export function RepositoryOverviewPage({
           Partial analysis: some files had syntax errors, dynamic imports/requires, or unresolved
           local imports. Static relationships may be incomplete.
         </div>
+      )}
+
+      {graphError && (
+        <ErrorState
+          message={`Graph summary unavailable: ${graphError}`}
+          onRetry={onRetryGraph}
+        />
       )}
 
       <div className="metrics-row">

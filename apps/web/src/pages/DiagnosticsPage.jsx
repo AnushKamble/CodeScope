@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
 import { buildPath } from '../app/router.jsx';
-import { EmptyState, PageHeader, StatusBadge } from '../components/common/CommonUi.jsx';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+  StatusBadge
+} from '../components/common/CommonUi.jsx';
 
 const CATEGORY_LABELS = {
   SYNTAX_ERROR: 'Syntax / Parser Error',
@@ -11,8 +17,19 @@ const CATEGORY_LABELS = {
   WORKER_ERROR: 'Worker Failure'
 };
 
-export function DiagnosticsPage({ repo, snapshot, issues, onNavigate }) {
-  const [severityFilter, setSeverityFilter] = useState('all');
+export function DiagnosticsPage({
+  repo,
+  snapshot,
+  issues,
+  loading,
+  error,
+  nextCursor,
+  severityFilter = '',
+  onSeverityChange,
+  onLoadMore,
+  onRetry,
+  onNavigate
+}) {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [search, setSearch] = useState('');
 
@@ -24,7 +41,7 @@ export function DiagnosticsPage({ repo, snapshot, issues, onNavigate }) {
   const filtered = useMemo(
     () =>
       issues.filter((i) => {
-        if (severityFilter !== 'all' && i.severity !== severityFilter) return false;
+        if (severityFilter && i.severity !== severityFilter) return false;
         if (categoryFilter !== 'all' && i.code !== categoryFilter) return false;
         if (search) {
           const q = search.toLowerCase();
@@ -109,9 +126,9 @@ export function DiagnosticsPage({ repo, snapshot, issues, onNavigate }) {
         <select
           aria-label="Filter by severity"
           value={severityFilter}
-          onChange={(e) => setSeverityFilter(e.target.value)}
+          onChange={(e) => onSeverityChange?.(e.target.value)}
         >
-          <option value="all">All severities</option>
+          <option value="">All severities</option>
           <option value="error">Error</option>
           <option value="warning">Warning</option>
           <option value="info">Info</option>
@@ -130,7 +147,11 @@ export function DiagnosticsPage({ repo, snapshot, issues, onNavigate }) {
         </select>
       </div>
 
-      {filtered.length === 0 ? (
+      {error && <ErrorState message={error} onRetry={onRetry} />}
+
+      {loading && issues.length === 0 ? (
+        <LoadingState label="Loading diagnostics..." />
+      ) : filtered.length === 0 ? (
         <EmptyState
           title={issues.length === 0 ? 'No diagnostics recorded' : 'No matching diagnostics'}
           description={
@@ -170,6 +191,13 @@ export function DiagnosticsPage({ repo, snapshot, issues, onNavigate }) {
               </tbody>
             </table>
           </div>
+          {nextCursor && (
+            <div style={{ marginTop: '0.75rem' }}>
+              <button type="button" className="secondary" disabled={loading} onClick={onLoadMore}>
+                {loading ? 'Loading...' : 'Load more diagnostics'}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

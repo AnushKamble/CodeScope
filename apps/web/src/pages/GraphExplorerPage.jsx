@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { buildPath } from '../app/router.jsx';
 import { computeImpact } from '../api.js';
-import { EmptyState, PageHeader } from '../components/common/CommonUi.jsx';
+import { EmptyState, ErrorState, LoadingState, PageHeader } from '../components/common/CommonUi.jsx';
 import { GraphExplorer } from '../components/GraphExplorer.jsx';
 
 export function GraphExplorerPage({
   repo,
   snapshot,
+  snapshotLoading,
+  snapshotError,
   graphData,
   loading,
   error,
+  onRetryGraph,
   query,
   onNavigate,
   onNotify
@@ -51,6 +54,22 @@ export function GraphExplorerPage({
     }
   }
 
+  if (snapshotLoading && !snapshot) {
+    return (
+      <div className="page-container">
+        <LoadingState label="Loading snapshot..." />
+      </div>
+    );
+  }
+
+  if (snapshotError && !snapshot) {
+    return (
+      <div className="page-container">
+        <ErrorState message={snapshotError} />
+      </div>
+    );
+  }
+
   if (!snapshot) {
     return (
       <div className="page-container">
@@ -85,11 +104,13 @@ export function GraphExplorerPage({
         }
       />
 
+      {error && <ErrorState message={`Graph load failed: ${error}`} onRetry={onRetryGraph} />}
+
       <GraphExplorer
         graphData={graphData}
         impactResult={impactResult}
         loading={loading}
-        errorMsg={error || impactError}
+        errorMsg={impactError}
         snapshotState={snapshot.state}
         initialSelectedTest={testParam}
         onAnalyzeFile={handleAnalyzeFile}

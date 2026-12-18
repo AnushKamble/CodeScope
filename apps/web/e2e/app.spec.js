@@ -84,4 +84,19 @@ test.describe('CodeScope Multi-Page E2E', () => {
     await page.getByRole('button', { name: /Analyze impact/ }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'does not exist in snapshot' })).toBeVisible();
   });
+
+  test('renders NotFoundPage for unknown routes and keeps summary usable if graph fails', async ({ page }) => {
+    await page.goto('/non-existent-route');
+    await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to Workspace' }).click();
+    await expect(page.getByRole('heading', { name: 'Workspace' })).toBeVisible();
+
+    await page.route('**/api/v1/snapshots/*/graph*', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Graph service unavailable' } }) })
+    );
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /Snapshot Overview/ })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Graph summary unavailable' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
 });

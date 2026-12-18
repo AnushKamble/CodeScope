@@ -29,6 +29,8 @@ describe('app router', () => {
       page: 'diagnostics',
       params: { repositoryId: 'r1', snapshotId: 's1' }
     });
+    expect(matchRoute('/unknown/route')).toEqual({ page: 'not-found', params: {} });
+    expect(matchRoute('/repositories/%E0%A4%A')).toEqual({ page: 'not-found', params: {} });
   });
 
   it('builds canonical paths for navigation destinations', () => {

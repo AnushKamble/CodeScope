@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 
+function safeDecode(segment) {
+  try {
+    const decoded = decodeURIComponent(segment);
+    return decoded.length > 0 ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
 export function matchRoute(pathname) {
   const clean = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
 
@@ -11,47 +20,60 @@ export function matchRoute(pathname) {
   if (clean === '/history') return { page: 'history', params: {} };
 
   let m = clean.match(/^\/repositories\/([^/]+)$/);
-  if (m) return { page: 'overview', params: { repositoryId: decodeURIComponent(m[1]) } };
+  if (m) {
+    const repositoryId = safeDecode(m[1]);
+    return repositoryId ? { page: 'overview', params: { repositoryId } } : { page: 'not-found', params: {} };
+  }
 
   m = clean.match(/^\/repositories\/([^/]+)\/import$/);
-  if (m) return { page: 'import', params: { repositoryId: decodeURIComponent(m[1]) } };
+  if (m) {
+    const repositoryId = safeDecode(m[1]);
+    return repositoryId ? { page: 'import', params: { repositoryId } } : { page: 'not-found', params: {} };
+  }
 
   m = clean.match(/^\/repositories\/([^/]+)\/history$/);
-  if (m) return { page: 'history', params: { repositoryId: decodeURIComponent(m[1]) } };
+  if (m) {
+    const repositoryId = safeDecode(m[1]);
+    return repositoryId ? { page: 'history', params: { repositoryId } } : { page: 'not-found', params: {} };
+  }
 
   m = clean.match(/^\/repositories\/([^/]+)\/snapshots\/([^/]+)$/);
   if (m) {
-    return {
-      page: 'overview',
-      params: { repositoryId: decodeURIComponent(m[1]), snapshotId: decodeURIComponent(m[2]) }
-    };
+    const repositoryId = safeDecode(m[1]);
+    const snapshotId = safeDecode(m[2]);
+    return repositoryId && snapshotId
+      ? { page: 'overview', params: { repositoryId, snapshotId } }
+      : { page: 'not-found', params: {} };
   }
 
   m = clean.match(/^\/repositories\/([^/]+)\/snapshots\/([^/]+)\/impact$/);
   if (m) {
-    return {
-      page: 'impact',
-      params: { repositoryId: decodeURIComponent(m[1]), snapshotId: decodeURIComponent(m[2]) }
-    };
+    const repositoryId = safeDecode(m[1]);
+    const snapshotId = safeDecode(m[2]);
+    return repositoryId && snapshotId
+      ? { page: 'impact', params: { repositoryId, snapshotId } }
+      : { page: 'not-found', params: {} };
   }
 
   m = clean.match(/^\/repositories\/([^/]+)\/snapshots\/([^/]+)\/graph$/);
   if (m) {
-    return {
-      page: 'graph',
-      params: { repositoryId: decodeURIComponent(m[1]), snapshotId: decodeURIComponent(m[2]) }
-    };
+    const repositoryId = safeDecode(m[1]);
+    const snapshotId = safeDecode(m[2]);
+    return repositoryId && snapshotId
+      ? { page: 'graph', params: { repositoryId, snapshotId } }
+      : { page: 'not-found', params: {} };
   }
 
   m = clean.match(/^\/repositories\/([^/]+)\/snapshots\/([^/]+)\/diagnostics$/);
   if (m) {
-    return {
-      page: 'diagnostics',
-      params: { repositoryId: decodeURIComponent(m[1]), snapshotId: decodeURIComponent(m[2]) }
-    };
+    const repositoryId = safeDecode(m[1]);
+    const snapshotId = safeDecode(m[2]);
+    return repositoryId && snapshotId
+      ? { page: 'diagnostics', params: { repositoryId, snapshotId } }
+      : { page: 'not-found', params: {} };
   }
 
-  return { page: 'workspace', params: {} };
+  return { page: 'not-found', params: {} };
 }
 
 export function buildPath(page, { repositoryId, snapshotId } = {}) {

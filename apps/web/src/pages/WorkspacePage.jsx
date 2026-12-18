@@ -1,9 +1,9 @@
 import { buildPath } from '../app/router.jsx';
-import { CopyButton, EmptyState, PageHeader, StatusBadge } from '../components/common/CommonUi.jsx';
+import { CopyButton, EmptyState, ErrorState, PageHeader, StatusBadge } from '../components/common/CommonUi.jsx';
 
 const CLI_COMMAND = 'pnpm --filter @patchwork/import-cli start -- --path ./your-repo --name your-repo';
 
-export function WorkspacePage({ repos, latestByRepo, onOpenRepo, onNavigate, onNotify }) {
+export function WorkspacePage({ repos, latestByRepo, error, onRetry, onOpenRepo, onNavigate, onNotify }) {
   return (
     <div className="page-container">
       <PageHeader
@@ -24,6 +24,8 @@ export function WorkspacePage({ repos, latestByRepo, onOpenRepo, onNavigate, onN
           </button>
         }
       />
+
+      {error && <ErrorState message={error} onRetry={onRetry} />}
 
       <div className="grid-12">
         <div className="col-8 stack">

@@ -5,13 +5,29 @@ import { computeImpact, exportTestPlan } from '../api.js';
 import {
   EmptyState,
   ErrorState,
+  LoadingState,
   PageHeader,
   StatusBadge
 } from '../components/common/CommonUi.jsx';
 
-export function ImpactAnalysisPage({ repo, snapshot, files, onNavigate, onNotify }) {
-  const [fileQuery, setFileQuery] = useState('');
-  const [testsOnly, setTestsOnly] = useState(false);
+export function ImpactAnalysisPage({
+  repo,
+  snapshot,
+  snapshotLoading,
+  snapshotError,
+  files,
+  filesLoading,
+  filesError,
+  filesNextCursor,
+  filesFilter,
+  onFilesFilterChange,
+  onLoadMoreFiles,
+  onRetryFiles,
+  onNavigate,
+  onNotify
+}) {
+  const fileQuery = filesFilter?.q ?? '';
+  const testsOnly = filesFilter?.testsOnly ?? false;
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [manualPath, setManualPath] = useState('');
 
@@ -52,6 +68,22 @@ export function ImpactAnalysisPage({ repo, snapshot, files, onNavigate, onNotify
     if (!impactResult || !activeTestPath) return null;
     return impactResult.recommendations.find((r) => r.testPath === activeTestPath) || null;
   }, [impactResult, activeTestPath]);
+
+  if (snapshotLoading && !snapshot) {
+    return (
+      <div className="page-container">
+        <LoadingState label="Loading snapshot..." />
+      </div>
+    );
+  }
+
+  if (snapshotError && !snapshot) {
+    return (
+      <div className="page-container">
+        <ErrorState message={snapshotError} />
+      </div>
+    );
+  }
 
   if (!snapshot) {
     return (
@@ -160,18 +192,20 @@ export function ImpactAnalysisPage({ repo, snapshot, files, onNavigate, onNotify
               aria-label="Filter snapshot files"
               placeholder="Search snapshot files..."
               value={fileQuery}
-              onChange={(e) => setFileQuery(e.target.value)}
+              onChange={(e) => onFilesFilterChange?.({ q: e.target.value, testsOnly })}
               style={{ flex: 1 }}
             />
             <label className="row" style={{ fontSize: '0.84rem' }}>
               <input
                 type="checkbox"
                 checked={testsOnly}
-                onChange={(e) => setTestsOnly(e.target.checked)}
+                onChange={(e) => onFilesFilterChange?.({ q: fileQuery, testsOnly: e.target.checked })}
               />
               Tests only
             </label>
           </div>
+
+          {filesError && <ErrorState message={filesError} onRetry={onRetryFiles} />}
 
           <div
             className="nested-card stack"
@@ -179,20 +213,30 @@ export function ImpactAnalysisPage({ repo, snapshot, files, onNavigate, onNotify
             role="group"
             aria-label="Snapshot file list"
           >
-            {visibleFiles.map((f) => (
-              <label key={f.id} className="row" style={{ fontSize: '0.84rem' }}>
-                <input
-                  type="checkbox"
-                  checked={selectedFiles.includes(f.path)}
-                  onChange={() => togglePath(f.path)}
-                />
-                <span className="mono">{f.path}</span>
-                <span className={`badge ${f.isTest ? 'badge-test' : 'badge-source'}`}>
-                  {f.isTest ? 'test' : 'source'}
-                </span>
-              </label>
-            ))}
+            {filesLoading && visibleFiles.length === 0 ? (
+              <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Loading files...</span>
+            ) : (
+              visibleFiles.map((f) => (
+                <label key={f.id} className="row" style={{ fontSize: '0.84rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={selectedFiles.includes(f.path)}
+                    onChange={() => togglePath(f.path)}
+                  />
+                  <span className="mono">{f.path}</span>
+                  <span className={`badge ${f.isTest ? 'badge-test' : 'badge-source'}`}>
+                    {f.isTest ? 'test' : 'source'}
+                  </span>
+                </label>
+              ))
+            )}
           </div>
+
+          {filesNextCursor && (
+            <button type="button" className="secondary" disabled={filesLoading} onClick={onLoadMoreFiles}>
+              {filesLoading ? 'Loading...' : 'Load more files'}
+            </button>
+          )}
 
           <form onSubmit={handleAddManualPath} className="row">
             <input
