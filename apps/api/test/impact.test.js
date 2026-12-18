@@ -64,7 +64,12 @@ describe('computeReverseImpact', () => {
     ]);
     expect(res.recommendations[0].reasons[0]).toEqual({
       path: ['src/math.js', 'src/pricing.js', 'src/checkout.ts', 'tests/checkout.test.js'],
-      edgeKinds: ['imports', 'imports', 'test_imports']
+      edgeKinds: ['imports', 'imports', 'test_imports'],
+      steps: [
+        { sourcePath: 'src/pricing.js', targetPath: 'src/math.js', kind: 'imports', evidenceLine: null, evidenceColumn: null },
+        { sourcePath: 'src/checkout.ts', targetPath: 'src/pricing.js', kind: 'imports', evidenceLine: null, evidenceColumn: null },
+        { sourcePath: 'tests/checkout.test.js', targetPath: 'src/checkout.ts', kind: 'test_imports', evidenceLine: null, evidenceColumn: null }
+      ]
     });
     expect(res.recommendations[0].uncertainty).toBe('incomplete_context');
     expect(res.layers.map((l) => ({ d: l.distance, files: l.files }))).toEqual([

@@ -107,6 +107,7 @@ export function computeReverseImpact({
         file: startFile,
         path: [startFile.path],
         edgeKinds: [],
+        steps: [],
         distance: 0
       }
     ];
@@ -117,7 +118,8 @@ export function computeReverseImpact({
       }
       reasonsByTest.get(startFile.path).push({
         path: [startFile.path],
-        edgeKinds: ['direct_change']
+        edgeKinds: ['direct_change'],
+        steps: []
       });
     }
 
@@ -129,6 +131,16 @@ export function computeReverseImpact({
         const nextFile = edge.sourceFile;
         const nextPath = [...current.path, nextFile.path];
         const nextKinds = [...current.edgeKinds, edge.kind];
+        const nextSteps = [
+          ...current.steps,
+          {
+            sourcePath: nextFile.path,
+            targetPath: current.file.path,
+            kind: edge.kind,
+            evidenceLine: edge.evidenceLine,
+            evidenceColumn: edge.evidenceColumn
+          }
+        ];
         const nextDist = current.distance + 1;
 
         const prevDist = minDistanceByPath.get(nextFile.path);
@@ -151,7 +163,8 @@ export function computeReverseImpact({
           }
           reasonsByTest.get(nextFile.path).push({
             path: nextPath,
-            edgeKinds: nextKinds
+            edgeKinds: nextKinds,
+            steps: nextSteps
           });
         }
 
@@ -161,6 +174,7 @@ export function computeReverseImpact({
             file: nextFile,
             path: nextPath,
             edgeKinds: nextKinds,
+            steps: nextSteps,
             distance: nextDist
           });
         }

@@ -34,10 +34,20 @@ export function ImpactAnalysisPage({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const [impactResult, setImpactResult] = useState(null);
+  const [staleNotice, setStaleNotice] = useState(false);
   const [activeTestPath, setActiveTestPath] = useState(null);
 
   const [exportFormat, setExportFormat] = useState('text');
   const [exportPreview, setExportPreview] = useState('');
+
+  function invalidateResult() {
+    if (impactResult) {
+      setImpactResult(null);
+      setActiveTestPath(null);
+      setExportPreview('');
+      setStaleNotice(true);
+    }
+  }
 
   const visibleFiles = useMemo(
     () =>
@@ -102,6 +112,7 @@ export function ImpactAnalysisPage({
   }
 
   function togglePath(relPath) {
+    invalidateResult();
     setSelectedFiles((prev) =>
       prev.includes(relPath) ? prev.filter((p) => p !== relPath) : [...prev, relPath]
     );
@@ -111,16 +122,27 @@ export function ImpactAnalysisPage({
     e.preventDefault();
     const trimmed = manualPath.trim();
     if (!trimmed) return;
+    invalidateResult();
     if (!selectedFiles.includes(trimmed)) {
       setSelectedFiles((prev) => [...prev, trimmed]);
     }
     setManualPath('');
   }
 
+  function handleUseSampleChange() {
+    const sample =
+      files.find((f) => f.path === 'src/math.js')?.path ||
+      files.find((f) => !f.isTest)?.path;
+    if (!sample) return;
+    invalidateResult();
+    setSelectedFiles([sample]);
+  }
+
   async function handleRunImpact() {
     if (selectedFiles.length === 0) return;
     setRunning(true);
     setError('');
+    setStaleNotice(false);
     setExportPreview('');
     try {
       const res = await computeImpact(snapshot.id, selectedFiles);
@@ -184,7 +206,14 @@ export function ImpactAnalysisPage({
       <div className="grid-12">
         {/* Step A & B: Choose changed files & run */}
         <section className="panel col-6 stack" aria-label="Choose changed files">
-          <h2 style={{ margin: 0, fontSize: '1rem' }}>Step 1 — Choose Changed Files</h2>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2 style={{ margin: 0, fontSize: '1rem' }}>Step 1 — Select Files</h2>
+            {files.length > 0 && (
+              <button type="button" className="secondary" onClick={handleUseSampleChange}>
+                Use sample change
+              </button>
+            )}
+          </div>
 
           <div className="row">
             <input
@@ -284,7 +313,13 @@ export function ImpactAnalysisPage({
 
         {/* Step C & D: Results & Recommendation Evidence */}
         <section className="panel col-6 stack" aria-label="Impact results">
-          <h2 style={{ margin: 0, fontSize: '1rem' }}>Step 2 — Candidate Tests &amp; Evidence</h2>
+          <h2 style={{ margin: 0, fontSize: '1rem' }}>Step 2 &amp; 3 — Analyze &amp; Review Evidence</h2>
+
+          {staleNotice && !impactResult && (
+            <div className="banner banner-warn" role="status">
+              Selected files changed. Run <strong>Analyze impact</strong> again before exporting.
+            </div>
+          )}
 
           {!impactResult ? (
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
@@ -357,11 +392,22 @@ export function ImpactAnalysisPage({
                         </button>
                       </div>
                       {activeRec.reasons.map((r, idx) => (
-                        <div key={idx} style={{ fontSize: '0.83rem' }}>
+                        <div key={idx} className="stack" style={{ fontSize: '0.82rem', gap: '0.25rem' }}>
                           <div className="mono">{r.path.join(' -> ')}</div>
-                          <div style={{ color: 'var(--text-muted)' }}>
-                            Edges: {r.edgeKinds.join(' -> ')}
-                          </div>
+                          {Array.isArray(r.steps) && r.steps.length > 0 ? (
+                            <ul className="compact-list mono" style={{ color: 'var(--text-secondary)', fontSize: '0.77rem' }}>
+                              {r.steps.map((s, sIdx) => (
+                                <li key={sIdx}>
+                                  {s.sourcePath} -&gt; {s.targetPath} ({s.kind})
+                                  {s.evidenceLine ? ` @ line ${s.evidenceLine}:${s.evidenceColumn || 1}` : ''}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <div style={{ color: 'var(--text-muted)' }}>
+                              Edges: {r.edgeKinds.join(' -> ')}
+                            </div>
+                          )}
                         </div>
                       ))}
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
