@@ -655,6 +655,15 @@ pre.code-block {
   background: var(--bg-hover);
   color: var(--text-primary);
   transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 #070b14;
+}
+
+.pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block:active:not(:disabled),
+.pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block.pixel-block-active:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 2px 2px 0 rgba(7, 11, 20, 0.75),
+    1px 1px 0 0 var(--step-accent, #070b14);
 }
 
 .pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block.pixel-block-passed {
