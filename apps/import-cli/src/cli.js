@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { IMPORT_LIMITS } from '@patchwork/contracts';
+import { readLocalGitChanges } from './git-changes.js';
 import { uploadSnapshot } from './upload.js';
 
 export function getCliInfo() {
@@ -21,6 +22,8 @@ export function parseCliArgs(argv) {
       args.apiUrl = argv[++i];
     } else if (token === '--commit' && argv[i + 1]) {
       args.commitSha = argv[++i];
+    } else if (token === '--git-diff' && argv[i + 1]) {
+      args.gitBaseRef = argv[++i];
     }
   }
   return args;
@@ -30,6 +33,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const parsed = parseCliArgs(process.argv.slice(2));
   if (!parsed.rootDir) {
     console.log(JSON.stringify(getCliInfo()));
+    process.exit(0);
+  }
+  if (parsed.gitBaseRef) {
+    const changes = await readLocalGitChanges({
+      rootDir: parsed.rootDir,
+      baseRef: parsed.gitBaseRef
+    });
+    console.log(JSON.stringify(changes, null, 2));
     process.exit(0);
   }
   const repositoryName = parsed.repositoryName || path.basename(path.resolve(parsed.rootDir));
