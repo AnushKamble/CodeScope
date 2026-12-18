@@ -390,7 +390,7 @@ export function formatTestPlanExport({ snapshot, impactResult, format = 'text' }
   }
 
   const lines = [
-    'Patchwork Advisory Test Plan',
+    'CodeScope Advisory Test Plan',
     `Snapshot ID: ${snapshot.id}`,
     `Snapshot Hash: ${impactResult.snapshotHash}`,
     `Parser Version: ${snapshot.parserVersion}`,

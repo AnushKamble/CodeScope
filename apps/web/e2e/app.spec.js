@@ -90,12 +90,14 @@ test.describe('CodeScope Multi-Page E2E', () => {
     await expect(page.getByRole('heading', { name: /Snapshot History/ })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Snapshot history table' })).toContainText('partial');
 
-    // 7. Narrow viewport check (no horizontal overflow)
-    await page.setViewportSize({ width: 360, height: 740 });
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth
-    );
-    expect(overflow).toBe(false);
+    // 7. Responsive viewport checks across 320, 390, 768, 1024, and 1440 pixels
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflow).toBe(false);
+    }
     expect(consoleErrors).toEqual([]);
   });
 
