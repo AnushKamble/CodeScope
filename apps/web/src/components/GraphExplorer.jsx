@@ -166,6 +166,10 @@ export function GraphExplorer({
   errorMsg,
   snapshotState,
   initialSelectedTest = null,
+  focusPath = '',
+  onClearFocus,
+  onFocusNeighborhood,
+  onSearchSnapshot,
   onAnalyzeFile,
   onNotify
 }) {
@@ -182,9 +186,33 @@ export function GraphExplorer({
   const [activeRecTest, setActiveRecTest] = useState(initialSelectedTest);
   const [activeReasonIdx, setActiveReasonIdx] = useState(0);
 
-  const [showLeftBrowser, setShowLeftBrowser] = useState(true);
+  const [showLeftBrowser, setShowLeftBrowser] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth > 1200 : true)
+  );
   const [showRightInspector, setShowRightInspector] = useState(true);
   const [showHowToRead, setShowHowToRead] = useState(false);
+  const [apiSearchResults, setApiSearchResults] = useState([]);
+
+  useEffect(() => {
+    if (!onSearchSnapshot || !searchQuery.trim()) {
+      setApiSearchResults([]);
+      return undefined;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      onSearchSnapshot(searchQuery)
+        .then((items) => {
+          if (active) setApiSearchResults(items);
+        })
+        .catch(() => {
+          if (active) setApiSearchResults([]);
+        });
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, onSearchSnapshot]);
 
   const model = useMemo(() => buildGraphModel(graphData, impactResult), [graphData, impactResult]);
   const filteredModel = useMemo(() => filterGraphModel(model, filters), [model, filters]);
@@ -390,7 +418,17 @@ export function GraphExplorer({
     if (cy) {
       const el = cy.getElementById(nodePath);
       if (el.nonempty()) {
-        cy.animate({ center: { eles: el }, zoom: Math.max(cy.zoom(), 1.15) }, { duration: 180 });
+        const reduceMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (reduceMotion) {
+          cy.center(el);
+          cy.zoom(Math.max(cy.zoom(), 1.15));
+        } else {
+          cy.animate({ center: { eles: el }, zoom: Math.max(cy.zoom(), 1.15) }, { duration: 180 });
+        }
+      } else if (onFocusNeighborhood) {
+        onFocusNeighborhood(nodePath);
       }
     }
   }
@@ -502,6 +540,20 @@ export function GraphExplorer({
         </div>
 
         <div className="row">
+          {selectedNode && onAnalyzeFile && (
+            <button
+              type="button"
+              title="Analyze impact for selected file"
+              onClick={() => onAnalyzeFile(selectedNode.path)}
+            >
+              Analyze impact
+            </button>
+          )}
+          {focusPath && onClearFocus && (
+            <button type="button" className="secondary" onClick={onClearFocus}>
+              Show full view
+            </button>
+          )}
           <button
             type="button"
             className="secondary"
@@ -613,7 +665,7 @@ export function GraphExplorer({
               </span>
             </div>
 
-            {searchQuery.trim() && searchMatches.length === 0 ? (
+            {searchQuery.trim() && searchMatches.length === 0 && apiSearchResults.length === 0 ? (
               <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                 No matching files for "{searchQuery}".
               </div>
@@ -637,6 +689,28 @@ export function GraphExplorer({
                     <span>{node.isTest ? 'T' : 'S'}</span>
                   </button>
                 ))}
+                {searchQuery.trim() &&
+                  apiSearchResults
+                    .filter((f) => !browserFiles.some((b) => b.path === f.path))
+                    .map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        className="secondary mono"
+                        style={{
+                          justifyContent: 'space-between',
+                          fontSize: '0.78rem',
+                          padding: '0.32rem 0.5rem'
+                        }}
+                        title="Outside current graph subset — click to load focused neighborhood"
+                        onClick={() => focusNode(f.path)}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {f.path}
+                        </span>
+                        <span>+</span>
+                      </button>
+                    ))}
               </div>
             )}
           </aside>

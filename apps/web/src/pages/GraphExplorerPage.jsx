@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { buildPath } from '../app/router.jsx';
-import { computeImpact } from '../api.js';
+import { computeImpact, getSnapshotFiles, getSnapshotGraph } from '../api.js';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../components/common/CommonUi.jsx';
 import { GraphExplorer } from '../components/GraphExplorer.jsx';
 
@@ -19,9 +19,17 @@ export function GraphExplorerPage({
 }) {
   const [impactResult, setImpactResult] = useState(null);
   const [impactError, setImpactError] = useState('');
+  const [focusedGraph, setFocusedGraph] = useState(null);
+  const [focusPath, setFocusPath] = useState('');
+  const [focusLoading, setFocusLoading] = useState(false);
 
   const changedParam = query?.get('changed') || '';
   const testParam = query?.get('test') || null;
+
+  useEffect(() => {
+    setFocusedGraph(null);
+    setFocusPath('');
+  }, [snapshot?.id]);
 
   useEffect(() => {
     if (!snapshot?.id || !changedParam) {
@@ -52,6 +60,31 @@ export function GraphExplorerPage({
     } catch (err) {
       setImpactError(err.message);
     }
+  }
+
+  async function handleSearchSnapshot(q) {
+    if (!snapshot?.id || !q.trim()) return [];
+    const res = await getSnapshotFiles(snapshot.id, { q: q.trim(), limit: 20 });
+    return res.items || [];
+  }
+
+  async function handleFocusNeighborhood(relPath) {
+    if (!snapshot?.id || !relPath) return;
+    setFocusLoading(true);
+    try {
+      const res = await getSnapshotGraph(snapshot.id, { path: relPath, depth: 2, maxNodes: 200 });
+      setFocusedGraph(res);
+      setFocusPath(relPath);
+    } catch (err) {
+      setImpactError(err.message);
+    } finally {
+      setFocusLoading(false);
+    }
+  }
+
+  function handleClearFocus() {
+    setFocusedGraph(null);
+    setFocusPath('');
   }
 
   if (snapshotLoading && !snapshot) {
@@ -107,12 +140,16 @@ export function GraphExplorerPage({
       {error && <ErrorState message={`Graph load failed: ${error}`} onRetry={onRetryGraph} />}
 
       <GraphExplorer
-        graphData={graphData}
+        graphData={focusedGraph || graphData}
         impactResult={impactResult}
-        loading={loading}
+        loading={loading || focusLoading}
         errorMsg={impactError}
         snapshotState={snapshot.state}
         initialSelectedTest={testParam}
+        focusPath={focusPath}
+        onClearFocus={handleClearFocus}
+        onFocusNeighborhood={handleFocusNeighborhood}
+        onSearchSnapshot={handleSearchSnapshot}
         onAnalyzeFile={handleAnalyzeFile}
         onNotify={onNotify}
       />
