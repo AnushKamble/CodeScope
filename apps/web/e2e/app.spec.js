@@ -11,7 +11,14 @@ test.describe('CodeScope Multi-Page E2E', () => {
 
     // 1. Workspace Home
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Workspace' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'See how a code change affects your tests.' })
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Interactive sample preview' })).toContainText(
+      'sample-repo'
+    );
+    await page.getByRole('region', { name: 'Interactive sample preview' }).getByRole('button', { name: 'Analyze impact' }).click();
+    await expect(page.getByLabel('Workspace impact summary')).toContainText('tests/checkout.test.js');
     await expect(page.getByRole('region', { name: 'Recent repositories' })).toContainText('sample-repo');
 
     // 2. Open Repository / Snapshot Overview
@@ -89,7 +96,9 @@ test.describe('CodeScope Multi-Page E2E', () => {
     await page.goto('/non-existent-route');
     await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to Workspace' }).click();
-    await expect(page.getByRole('heading', { name: 'Workspace' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'See how a code change affects your tests.' })
+    ).toBeVisible();
 
     await page.route('**/api/v1/snapshots/*/graph*', (route) =>
       route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Graph service unavailable' } }) })
