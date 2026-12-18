@@ -32,3 +32,18 @@ All benchmarks were executed locally with 3 repetitions per workload. Raw JSON o
 | **Filter Toggle** (`showTests: false` via `cy.batch`) | Interactive | `7.20 ms`, `7.20 ms`, `6.90 ms` | **`7.20 ms`** | Achieved |
 | **Neighborhood Select & Highlight** (`cy.batch`) | Interactive | `14.20 ms`, `14.10 ms`, `14.90 ms` | **`14.20 ms`** | Achieved |
 | **Browser JS Heap** (`usedJSHeapSize`) | Practical | `42.63 MiB`, `42.63 MiB`, `40.15 MiB` | **`42.63 MiB`** | Measured |
+
+## 3. End-to-End PostgreSQL + Fastify API + Leased Worker Benchmark (1,000 Files)
+- **Script:** `pnpm benchmark:e2e` (`benchmarks/e2e-benchmark.mjs`)
+- **Commit:** `5de6702`
+- **Environment:** Node `v24.15.0`, PostgreSQL `16.16` (Docker Compose), Windows 11 x64, AMD Ryzen 9 8940HX (32 cores), 15.21 GiB RAM
+- **Workload:** 1 warmup + 3 measured runs on a deterministic 1,000-file synthetic TS repository (`1,097` resolved edges, `20` impact API queries per run)
+- **Raw JSON:** `benchmarks/results/e2e-2026-12-18-5de6702.json`
+
+| Metric | Target | Runs (3x) | Median Result | Status |
+|---|---|---|---|---|
+| **Upload & PostgreSQL Persist** (`POST /snapshots`) | — | `3101.46 ms`, `2949.41 ms`, `2914.19 ms` | **`2,949.41 ms`** | Measured |
+| **Leased Index Job** (`processNextJob` AST + DB + cleanup) | `< 10 s` | `3601.94 ms`, `3565.20 ms`, `3501.98 ms` | **`3,565.20 ms`** | Achieved |
+| **Graph Retrieval API** (`GET /graph?maxNodes=500`) | — | `26.41 ms`, `24.97 ms`, `21.32 ms` | **`24.97 ms`** | Measured |
+| **Impact API (median / p95)** (`POST /impact`) | `p95 <= 250 ms` | p95: `80.67 ms`, `63.19 ms`, `62.49 ms` | **`33.69 ms` / `63.19 ms`** | Achieved |
+| **PostgreSQL DB Size** (4×1k snapshots before cleanup) | — | — | **`12.97 MiB`** (`13,597,719` bytes) | Measured |

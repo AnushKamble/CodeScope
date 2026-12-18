@@ -148,7 +148,8 @@ All benchmarks were measured locally across **3 repetitions** (median reported).
 | **AST Indexing Throughput** | `< 10 s` | 1,000 synthetic TS files (3,000 LOC), in-memory | **`26.37 ms`** (`37,921.9 files/s`) | Achieved *(DB writes unmeasured)* |
 | **Impact Query Latency (p95)** | `<= 250 ms` | 100 reverse-BFS queries, 10k nodes / 99,990 edges | **`47.20 ms`** | Achieved *(DB load unmeasured)* |
 | **Fixture Quality & Determinism** | `100%` supported | `sample-repo` (8 files, 3 runs) | **`100%` match · `deterministic: true`** | Achieved *(synthetic corpus)* |
-| **End-to-End DB Latency** | Baseline | 1k/10k Postgres write/query | **Not measured** | Unmeasured |
+| **End-to-End 1k Postgres Index Job** | `< 10 s` | 1k TS files (`1,097` edges), `postgres:16.16` | **`3,565.20 ms`** (upload `2,949.41 ms`) | Achieved |
+| **End-to-End Impact API (p95)** | `<= 250 ms` | 20 queries/run against `postgres:16.16` | **`63.19 ms`** (median `33.69 ms`) | Achieved |
 
 ### Cytoscape.js Visualization (1,000 Nodes / 5,000 Edges)
 *Headless Chrome `158.0.8127.108` via Playwright · `breadthfirst` directed layout (`animate: false`) · Commit `3786009`*
@@ -220,9 +221,9 @@ Open **`http://127.0.0.1:5173`**. See [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) f
 | Suite | Command | Scope | Verified Result |
 |---|---|---|---|
 | **Lint** | `pnpm lint` | ESLint 9 across all JS/JSX workspaces | **Passed** (`0` errors) |
-| **Unit & API** | `pnpm test` | Path/hash/limits, CLI walker, AST parser, worker leases, impact/export, Fastify security | **43/43 passed** (`10` files) |
+| **Unit & API** | `pnpm test` | Path/hash/limits, CLI walker & Git diff, AST parser, worker leases, impact/compare/export, Fastify security, router | **48/48 passed** (`12` files) |
 | **PostgreSQL Integration** | `pnpm test:integration` | Live `postgres:16-alpine` migrations, deduplication, immutability triggers, lease recovery | **2/2 passed** (`1` file) |
-| **End-to-End** | `pnpm test:e2e` | Playwright + Chrome: graph search, filters, impact paths, export, 404 state, 360px viewport | **1/1 passed** |
+| **End-to-End** | `pnpm test:e2e` | Playwright + Chrome: multi-page flow, graph search/filters/lessons/propagation, 404/error states, 320–1440px | **3/3 passed** |
 | **Production Build & Audit** | `pnpm build` / `pnpm audit --prod` | Vite bundle & production dependency vulnerability check | **Passed** (`0` prod vulns) |
 
 ---
