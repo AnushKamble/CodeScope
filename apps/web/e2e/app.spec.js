@@ -71,6 +71,15 @@ test.describe('CodeScope Multi-Page E2E', () => {
     // Reset graph
     await graphSection.getByRole('button', { name: 'Reset graph' }).click();
 
+    // Guided Lessons flow
+    await graphSection.getByRole('button', { name: 'Lessons' }).click();
+    const lessonsPanel = graphSection.getByRole('region', { name: 'Guided dependency lessons' });
+    await expect(lessonsPanel).toBeVisible();
+    await lessonsPanel.getByRole('button', { name: /Reverse Traversal/ }).click();
+    await lessonsPanel.getByRole('button', { name: 'Next step' }).click();
+    await lessonsPanel.getByRole('button', { name: 'Exit Lesson' }).click();
+    await expect(lessonsPanel).not.toBeVisible();
+
     // 5. Diagnostics page
     await page.getByRole('button', { name: /Diagnostics/ }).click();
     await expect(page.getByRole('heading', { name: 'Analysis Diagnostics' })).toBeVisible();

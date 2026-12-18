@@ -9,6 +9,7 @@ import {
   searchGraphNodes,
   toCytoscapeElements
 } from '../graph/transform.js';
+import { LessonsPanel } from './LessonsPanel.jsx';
 
 const CYTOSCAPE_STYLESHEET = [
   {
@@ -217,6 +218,7 @@ export function GraphExplorer({
   );
   const [showRightInspector, setShowRightInspector] = useState(true);
   const [showHowToRead, setShowHowToRead] = useState(false);
+  const [showLessons, setShowLessons] = useState(false);
   const [apiSearchResults, setApiSearchResults] = useState([]);
 
   useEffect(() => {
@@ -660,8 +662,24 @@ export function GraphExplorer({
           >
             Legend &amp; Help
           </button>
+          <button
+            type="button"
+            className={showLessons ? 'pill-active' : 'secondary'}
+            onClick={() => setShowLessons((v) => !v)}
+          >
+            Lessons
+          </button>
         </div>
       </div>
+
+      {showLessons && (
+        <LessonsPanel
+          availablePaths={new Set(model.nodes.map((n) => n.path))}
+          onFocusNode={focusNode}
+          onAnalyzeFile={onAnalyzeFile}
+          onClose={() => setShowLessons(false)}
+        />
+      )}
 
       {showHowToRead && (
         <div className="banner" role="note">
