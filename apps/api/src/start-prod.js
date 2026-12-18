@@ -1,9 +1,13 @@
+import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { computeSnapshotHash } from '@patchwork/contracts';
 import { createPool, createStore, runMigrations } from '@patchwork/db';
-import { buildApp } from '../apps/api/src/app.js';
-import { walkClonedDir } from '../apps/api/src/github-import.js';
-import { startWorkerLoop } from '../apps/indexer/src/worker.js';
+import { buildApp } from './app.js';
+import { walkClonedDir } from './github-import.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../../..');
 
 const host = process.env.HOST || '0.0.0.0';
 const port = Number(process.env.PORT || 3001);
@@ -16,7 +20,7 @@ async function seedSampleRepositoryIfEmpty(store) {
     return;
   }
 
-  const sampleDir = path.resolve('packages/fixtures/sample-repo');
+  const sampleDir = path.join(REPO_ROOT, 'packages/fixtures/sample-repo');
   const walked = await walkClonedDir(sampleDir);
   if (walked.files.length === 0) {
     return;
@@ -46,7 +50,20 @@ if (seedSample) {
   await seedSampleRepositoryIfEmpty(store);
 }
 
-const workerLoop = embeddedWorker ? startWorkerLoop(store, { pollIntervalMs: 1000 }) : null;
+let workerProc = null;
+if (embeddedWorker) {
+  const workerEntry = path.resolve(__dirname, '../../indexer/src/worker.js');
+  workerProc = spawn(process.execPath, [workerEntry], {
+    cwd: REPO_ROOT,
+    env: process.env,
+    stdio: 'inherit'
+  });
+  workerProc.on('exit', (code, signal) => {
+    if (!shuttingDown) {
+      console.error(`Embedded indexer worker exited unexpectedly (code=${code}, signal=${signal})`);
+    }
+  });
+}
 
 const app = buildApp({
   pool,
@@ -63,9 +80,8 @@ async function shutdown(signal) {
   app.log.info(`Received ${signal}, shutting down gracefully...`);
   try {
     await app.close();
-    if (workerLoop) {
-      workerLoop.stop();
-      await workerLoop.done;
+    if (workerProc && !workerProc.killed) {
+      workerProc.kill('SIGTERM');
     }
     await pool.end();
     process.exit(0);
@@ -82,8 +98,8 @@ try {
   await app.listen({ host, port });
 } catch (err) {
   app.log.error(err);
-  if (workerLoop) {
-    workerLoop.stop();
+  if (workerProc && !workerProc.killed) {
+    workerProc.kill('SIGTERM');
   }
   await pool.end();
   process.exit(1);

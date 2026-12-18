@@ -18,7 +18,7 @@
     "demo": "node scripts/demo.js",
     "migrate": "pnpm --filter @patchwork/db migrate",
     "build": "pnpm --filter @patchwork/web build",
-    "start:prod": "node scripts/start-prod.mjs",
+    "start:prod": "node apps/api/src/start-prod.js",
     "dev:api": "pnpm --filter @patchwork/api dev",
     "dev:web": "pnpm --filter @patchwork/web dev"
   },
