@@ -1,9 +1,23 @@
 import { useEffect, useState } from 'react';
+import { getSnapshot, importGithubRepository } from '../api.js';
 import { buildPath } from '../app/router.jsx';
-import { CopyButton, PageHeader, StatusBadge } from '../components/common/CommonUi.jsx';
+import { CopyButton, ErrorState, PageHeader, StatusBadge } from '../components/common/CommonUi.jsx';
 
-export function ImportRepositoryPage({ repo, snapshots, onRefreshSnapshots, onNavigate, onNotify }) {
+export function ImportRepositoryPage({
+  repo,
+  snapshots,
+  onRefreshSnapshots,
+  onImported,
+  onNavigate,
+  onNotify
+}) {
+  const [githubUrl, setGithubUrl] = useState('');
+  const [branch, setBranch] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [importedResult, setImportedResult] = useState(null);
   const [polling, setPolling] = useState(false);
+
   const repoName = repo?.name || 'my-repo';
   const cliCmd = `pnpm --filter @patchwork/import-cli start -- --path ./path/to/repo --name ${repoName}`;
 
@@ -15,22 +29,60 @@ export function ImportRepositoryPage({ repo, snapshots, onRefreshSnapshots, onNa
     return () => clearInterval(timer);
   }, [polling, repo?.id, onRefreshSnapshots]);
 
-  const latest = snapshots[0] || null;
+  // Poll newly imported GitHub snapshot until terminal
+  useEffect(() => {
+    const snap = importedResult?.snapshot;
+    if (!snap || ['completed', 'partial', 'failed'].includes(snap.state)) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      getSnapshot(snap.id)
+        .then((updated) => {
+          setImportedResult((prev) => (prev ? { ...prev, snapshot: updated } : prev));
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [importedResult?.snapshot]);
+
+  async function handleGithubSubmit(e) {
+    e.preventDefault();
+    if (!githubUrl.trim()) return;
+    setImporting(true);
+    setImportError('');
+    setImportedResult(null);
+    try {
+      const res = await importGithubRepository({
+        url: githubUrl.trim(),
+        branch: branch.trim()
+      });
+      setImportedResult(res);
+      onImported?.(res.repository, res.snapshot);
+      onNotify?.(`Imported ${res.repository.name} (${res.snapshot.state})`);
+    } catch (err) {
+      setImportError(err.message);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  const latest = importedResult?.snapshot || snapshots[0] || null;
+  const activeRepoId = importedResult?.repository?.id || repo?.id;
 
   return (
     <div className="page-container">
       <PageHeader
-        title={`Import Local Snapshot${repo ? `: ${repo.name}` : ''}`}
-        subtitle="CodeScope uses a local CLI walker so the server never accesses arbitrary host paths."
+        title={`Import Repository${repo ? `: ${repo.name}` : ''}`}
+        subtitle="Import a public GitHub repository directly or use the local CLI for private local folders."
         actions={
-          repo && latest ? (
+          activeRepoId && latest ? (
             <button
               type="button"
               onClick={() =>
-                onNavigate(buildPath('overview', { repositoryId: repo.id, snapshotId: latest.id }))
+                onNavigate(buildPath('overview', { repositoryId: activeRepoId, snapshotId: latest.id }))
               }
             >
-              Open Latest Snapshot
+              Open Snapshot Overview
             </button>
           ) : null
         }
@@ -38,19 +90,91 @@ export function ImportRepositoryPage({ repo, snapshots, onRefreshSnapshots, onNa
 
       <div className="grid-12">
         <div className="col-8 stack">
-          <section className="panel stack">
-            <h2 style={{ margin: 0, fontSize: '1rem' }}>1. Prepare Repository</h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-              The CLI scans only JS/TS extensions (<code>.js</code>, <code>.jsx</code>,{' '}
-              <code>.mjs</code>, <code>.cjs</code>, <code>.ts</code>, <code>.tsx</code>,{' '}
-              <code>.mts</code>, <code>.cts</code>), skips <code>node_modules</code>,{' '}
-              <code>.git</code>, <code>dist</code>, <code>build</code>, and <code>coverage</code>,
-              and enforces caps of 10,000 files, 1 MiB/file, and 50 MiB total.
+          {/* Option 1: Public GitHub URL */}
+          <section className="panel stack" aria-label="Import from GitHub URL">
+            <h2 style={{ margin: 0, fontSize: '1.02rem' }}>Public GitHub Repository URL</h2>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
+              Shallow-clones a public <code>https://github.com/&lt;owner&gt;/&lt;repo&gt;</code>{' '}
+              repository with git hooks disabled, extracts JS/TS files under safety limits, and
+              deletes the temporary clone immediately.
             </p>
+
+            <form onSubmit={handleGithubSubmit} className="stack">
+              <div className="row">
+                <input
+                  type="text"
+                  aria-label="GitHub repository URL"
+                  placeholder="https://github.com/owner/repo"
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                  style={{ flex: 2, minWidth: 220 }}
+                />
+                <input
+                  type="text"
+                  aria-label="Optional branch or tag"
+                  placeholder="Branch (optional)"
+                  value={branch}
+                  onChange={(e) => setBranch(e.target.value)}
+                  style={{ flex: 1, minWidth: 130 }}
+                />
+                <button type="submit" disabled={importing || !githubUrl.trim()}>
+                  {importing ? 'Cloning & validating...' : 'Import from GitHub'}
+                </button>
+              </div>
+            </form>
+
+            {importError && <ErrorState message={importError} />}
+
+            {importedResult && (
+              <section className="nested-card stack" aria-label="GitHub import result">
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <strong>{importedResult.repository.name}</strong>
+                  <StatusBadge status={importedResult.snapshot.state} />
+                </div>
+                <div className="mono" style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Snapshot #{importedResult.snapshot.contentHash.slice(0, 12)} ·{' '}
+                  {importedResult.snapshot.fileCount} files
+                </div>
+                <div className="row">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate(
+                        buildPath('graph', {
+                          repositoryId: importedResult.repository.id,
+                          snapshotId: importedResult.snapshot.id
+                        })
+                      )
+                    }
+                  >
+                    Open in Graph Explorer
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() =>
+                      onNavigate(
+                        buildPath('overview', {
+                          repositoryId: importedResult.repository.id,
+                          snapshotId: importedResult.snapshot.id
+                        })
+                      )
+                    }
+                  >
+                    View Overview
+                  </button>
+                </div>
+              </section>
+            )}
           </section>
 
-          <section className="panel stack">
-            <h2 style={{ margin: 0, fontSize: '1rem' }}>2. Run Local CLI</h2>
+          {/* Option 2: Local CLI */}
+          <section className="panel stack" aria-label="Import via Local CLI">
+            <h2 style={{ margin: 0, fontSize: '1.02rem' }}>Local CLI Import (Private / Offline Repos)</h2>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
+              Scans JS/TS extensions locally without executing code, skipping{' '}
+              <code>node_modules</code>, <code>.git</code>, <code>dist</code>, and <code>build</code>.
+            </p>
             <pre className="code-block">{cliCmd}</pre>
             <div className="row">
               <CopyButton text={cliCmd} onCopied={onNotify} />
@@ -60,7 +184,7 @@ export function ImportRepositoryPage({ repo, snapshots, onRefreshSnapshots, onNa
                 onClick={() => setPolling((p) => !p)}
                 disabled={!repo}
               >
-                {polling ? 'Stop waiting for import' : 'Wait & poll for new snapshot'}
+                {polling ? 'Stop waiting' : 'Wait & poll for CLI snapshot'}
               </button>
             </div>
             {polling && (
@@ -69,19 +193,6 @@ export function ImportRepositoryPage({ repo, snapshots, onRefreshSnapshots, onNa
               </div>
             )}
           </section>
-
-          {latest && (
-            <section className="panel stack">
-              <h2 style={{ margin: 0, fontSize: '1rem' }}>3. Latest Snapshot</h2>
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <span className="mono">{latest.contentHash}</span>
-                <StatusBadge status={latest.state} />
-              </div>
-              <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                {latest.fileCount} files · {latest.totalBytes} bytes · Parser {latest.parserVersion}
-              </div>
-            </section>
-          )}
         </div>
 
         <aside className="col-4 stack">
@@ -89,8 +200,9 @@ export function ImportRepositoryPage({ repo, snapshots, onRefreshSnapshots, onNa
             <h2 style={{ margin: 0, fontSize: '1rem' }}>Security Boundaries</h2>
             <ul className="compact-list" style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
               <li>Never executes repository code or package scripts.</li>
-              <li>Rejects symbolic links, path traversal, and credential files (<code>.env</code>, <code>.ssh</code>).</li>
-              <li>Uploads only to loopback API hosts (<code>127.0.0.1</code> / <code>localhost</code>).</li>
+              <li>GitHub clones allowlist <code>https://github.com</code> only (SSRF protected) and rate-limit per IP.</li>
+              <li>Caps snapshots at 10,000 files, 1 MiB/file, and 50 MiB total.</li>
+              <li>Rejects symlinks, traversal, and credential files (<code>.env</code>, <code>.ssh</code>).</li>
             </ul>
           </section>
         </aside>

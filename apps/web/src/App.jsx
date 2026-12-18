@@ -335,6 +335,18 @@ export function App() {
         repo={activeRepo}
         snapshots={snapshots}
         onRefreshSnapshots={(id) => loadSnapshotsForRepo(id)}
+        onImported={(importedRepo, importedSnap) => {
+          setRepos((prev) =>
+            prev.some((r) => r.id === importedRepo.id) ? prev : [importedRepo, ...prev]
+          );
+          setSelectedRepoId(importedRepo.id);
+          setLatestByRepo((prev) => {
+            const next = new Map(prev);
+            next.set(importedRepo.id, importedSnap);
+            return next;
+          });
+          loadSnapshotsForRepo(importedRepo.id);
+        }}
         onNavigate={router.navigate}
         onNotify={notify}
       />

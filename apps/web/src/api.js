@@ -44,6 +44,18 @@ export function listRepositories({ signal } = {}) {
   return requestJson('/repositories', { signal });
 }
 
+export function importGithubRepository({ url, branch = '', name = '', signal } = {}) {
+  return requestJson('/repositories/import-github', {
+    method: 'POST',
+    body: JSON.stringify({
+      url,
+      branch: branch || null,
+      name: name || null
+    }),
+    signal
+  });
+}
+
 export function listRepositorySnapshots(repositoryId, { limit = 50, cursor = null, signal } = {}) {
   const params = new URLSearchParams();
   params.set('limit', String(limit));

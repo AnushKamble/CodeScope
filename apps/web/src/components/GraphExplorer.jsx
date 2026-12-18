@@ -9,155 +9,70 @@ import {
   searchGraphNodes,
   toCytoscapeElements
 } from '../graph/transform.js';
+import { architecturePositions } from '../graph/layout.js';
 import { LessonsPanel } from './LessonsPanel.jsx';
 
+const FILE_GLYPH = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="#e0d4ff"><path d="M3 1h7v2h2v2h2v10H3z M5 3v10h7V7H8V3z"/></svg>')}`;
 const CYTOSCAPE_STYLESHEET = [
-  {
-    selector: 'node',
-    style: {
-      label: 'data(label)',
-      'font-size': 10,
-      'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      color: '#E7EEF7',
-      'text-outline-color': '#080C12',
-      'text-outline-width': 2,
-      'text-valign': 'bottom',
-      'text-margin-y': 6,
-      'text-max-width': 110,
-      'text-wrap': 'ellipsis',
-      'background-color': '#1E3A5F',
-      'border-width': 2,
-      'border-color': '#72A7F8',
-      width: 28,
-      height: 24,
-      shape: 'round-rectangle'
-    }
-  },
-  {
-    selector: 'node[?isTest]',
-    style: {
-      shape: 'diamond',
-      width: 28,
-      height: 28,
-      'background-color': '#2E1F4E',
-      'border-color': '#A78BFA'
-    }
-  },
-  {
-    selector: 'node[impactCategory = "modified"]',
-    style: {
-      'background-color': '#452708',
-      'border-color': '#F59E0B',
-      'border-width': 3,
-      width: 34,
-      height: 30
-    }
-  },
-  {
-    selector: 'node[impactCategory = "affected"]',
-    style: {
-      'background-color': '#0D3349',
-      'border-color': '#38BDF8',
-      'border-width': 3
-    }
-  },
-  {
-    selector: 'node[impactCategory = "recommended_test"]',
-    style: {
-      shape: 'diamond',
-      'background-color': '#0F3B36',
-      'border-color': '#2DD4BF',
-      'border-width': 3,
-      width: 34,
-      height: 34
-    }
-  },
-  {
-    selector: 'edge',
-    style: {
-      width: 1.75,
-      'line-color': '#3D5068',
-      'target-arrow-color': '#64748B',
-      'target-arrow-shape': 'triangle',
-      'curve-style': 'bezier',
-      'arrow-scale': 0.9
-    }
-  },
-  {
-    selector: 'edge[kind = "test_imports"]',
-    style: {
-      'line-style': 'dashed',
-      'line-color': '#A78BFA',
-      'target-arrow-color': '#A78BFA'
-    }
-  },
-  {
-    selector: 'edge[?isImpactEdge]',
-    style: {
-      width: 2.75,
-      'line-color': '#38BDF8',
-      'target-arrow-color': '#72A7F8'
-    }
-  },
-  {
-    selector: '.dimmed',
-    style: {
-      opacity: 0.16
-    }
-  },
-  {
-    selector: 'node.highlighted',
-    style: {
-      opacity: 1,
-      'border-width': 3
-    }
-  },
-  {
-    selector: 'node.selected-node',
-    style: {
-      opacity: 1,
-      'border-width': 4,
-      'border-color': '#E7EEF7',
-      'font-weight': 'bold'
-    }
-  },
-  {
-    selector: 'edge.highlighted',
-    style: {
-      opacity: 1,
-      width: 3,
-      'line-color': '#72A7F8',
-      'target-arrow-color': '#72A7F8'
-    }
-  }
+  { selector: 'node', style: {
+    label: 'data(label)', shape: 'ellipse', width: 38, height: 38,
+    'font-size': 12, 'font-family': 'Inter, Segoe UI, sans-serif',
+    color: '#e1d8f0', 'text-valign': 'bottom', 'text-margin-y': 8,
+    'text-max-width': 150, 'text-wrap': 'ellipsis',
+    'text-background-color': '#100d17', 'text-background-opacity': 0.88,
+    'text-background-padding': 3, 'background-color': '#302044',
+    'background-image': FILE_GLYPH, 'background-width': '45%', 'background-height': '45%',
+    'border-width': 2, 'border-color': '#ac84f4'
+  }},
+  { selector: 'node[?isTest]', style: {
+    shape: 'ellipse', 'background-color': '#412841', 'border-color': '#e3a1df',
+    'border-style': 'double', 'border-width': 4
+  }},
+  { selector: 'node[impactCategory = "modified"]', style: {
+    'background-color': '#4c3925', 'border-color': '#e9b66e', 'border-width': 3
+  }},
+  { selector: 'node[impactCategory = "affected"]', style: {
+    'background-color': '#30294b', 'border-color': '#a6a1ff', 'border-width': 3
+  }},
+  { selector: 'node[impactCategory = "recommended_test"]', style: {
+    'background-color': '#392655', 'border-color': '#c2a2ff', 'border-width': 4
+  }},
+  { selector: 'edge', style: {
+    width: 1.5, 'line-color': '#554366', 'target-arrow-color': '#79608f',
+    'target-arrow-shape': 'triangle', 'curve-style': 'bezier', 'arrow-scale': 0.8,
+    'line-opacity': 0.85
+  }},
+  { selector: 'edge[kind = "test_imports"]', style: {
+    'line-style': 'dashed', 'line-color': '#b77bb5', 'target-arrow-color': '#b77bb5'
+  }},
+  { selector: 'edge[?isImpactEdge], edge.highlighted', style: {
+    width: 2.5, 'line-color': '#bf9bff', 'target-arrow-color': '#bf9bff'
+  }},
+  { selector: '.dimmed', style: { opacity: 0.2 }},
+  { selector: 'node.highlighted', style: { opacity: 1, 'border-width': 3 }},
+  { selector: 'node.selected-node', style: {
+    opacity: 1, 'border-width': 4, 'border-color': '#f3e8ff',
+    'font-weight': 'bold', 'overlay-color': '#bf9bff', 'overlay-opacity': 0.09,
+    'overlay-padding': 7
+  }}
 ];
 
-function getLayoutOptions(layoutName) {
-  if (layoutName === 'cose') {
-    return {
-      name: 'cose',
-      animate: false,
-      randomize: false,
-      nodeRepulsion: 9000,
-      nodeDimensionsIncludeLabels: true
-    };
+function getLayoutOptions(layoutName, model) {
+  if (layoutName === 'architecture') {
+    const positions = architecturePositions(model.nodes, model.edges);
+    return { name: 'preset', animate: false, fit: true, padding: 45,
+      positions: (node) => positions.get(node.id()) || { x: 0, y: 0 } };
   }
-  if (layoutName === 'concentric') {
-    return {
-      name: 'concentric',
-      animate: false,
-      minNodeSpacing: 45,
-      nodeDimensionsIncludeLabels: true
-    };
-  }
-  return {
-    name: 'breadthfirst',
-    directed: true,
-    animate: false,
-    spacingFactor: 1.5,
-    padding: 36,
-    nodeDimensionsIncludeLabels: true
+  if (layoutName === 'cose') return {
+    name: 'cose', animate: false, randomize: false, nodeRepulsion: 12000,
+    idealEdgeLength: 120, nodeDimensionsIncludeLabels: true, padding: 45
   };
+  if (layoutName === 'concentric') return {
+    name: 'concentric', animate: false, minNodeSpacing: 55,
+    nodeDimensionsIncludeLabels: true, padding: 45
+  };
+  return { name: 'breadthfirst', directed: true, animate: false,
+    spacingFactor: 1.6, padding: 45, nodeDimensionsIncludeLabels: true };
 }
 
 export function GraphExplorer({
@@ -167,8 +82,8 @@ export function GraphExplorer({
   errorMsg,
   snapshotState,
   initialSelectedTest = null,
-  focusPath = '',
-  onClearFocus,
+  focusPath: _focusPath = '',
+  onClearFocus: _onClearFocus,
   onClearImpact,
   onFocusNeighborhood,
   onSearchSnapshot,
@@ -180,7 +95,7 @@ export function GraphExplorer({
 
   const [filters, setFilters] = useState(DEFAULT_GRAPH_FILTERS);
   const [searchQuery, setSearchQuery] = useState('');
-  const [layoutName, setLayoutName] = useState('breadthfirst');
+  const [layoutName, setLayoutName] = useState('architecture');
   const [selectedPath, setSelectedPath] = useState(initialSelectedTest);
   const [selectedEdge, setSelectedEdge] = useState(null);
   const [hoverInfo, setHoverInfo] = useState(null);
@@ -188,35 +103,17 @@ export function GraphExplorer({
   const [activeRecTest, setActiveRecTest] = useState(initialSelectedTest);
   const [activeReasonIdx, setActiveReasonIdx] = useState(0);
   const [activeLayer, setActiveLayer] = useState(null);
-  const [isPlayingLayers, setIsPlayingLayers] = useState(false);
 
   const layers = impactResult?.layers || [];
 
   useEffect(() => {
     setActiveLayer(null);
-    setIsPlayingLayers(false);
   }, [impactResult]);
 
-  useEffect(() => {
-    if (!isPlayingLayers || layers.length === 0) return undefined;
-    const maxLayer = layers.length - 1;
-    const timer = setInterval(() => {
-      setActiveLayer((prev) => {
-        const next = prev === null ? 0 : prev + 1;
-        if (next >= maxLayer) {
-          setIsPlayingLayers(false);
-          return maxLayer;
-        }
-        return next;
-      });
-    }, 850);
-    return () => clearInterval(timer);
-  }, [isPlayingLayers, layers.length]);
-
   const [showLeftBrowser, setShowLeftBrowser] = useState(
-    () => (typeof window !== 'undefined' ? window.innerWidth > 1200 : true)
+    () => false
   );
-  const [showRightInspector, setShowRightInspector] = useState(true);
+  const [showRightInspector, setShowRightInspector] = useState(Boolean(initialSelectedTest));
   const [showHowToRead, setShowHowToRead] = useState(false);
   const [showLessons, setShowLessons] = useState(false);
   const [apiSearchResults, setApiSearchResults] = useState([]);
@@ -298,6 +195,8 @@ export function GraphExplorer({
       const nodePath = evt.target.id();
       setSelectedEdge(null);
       setSelectedPath(nodePath);
+      setShowRightInspector(true);
+      if (window.innerWidth <= 1100) setShowLeftBrowser(false);
       setActiveRecTest(null);
       setNeighborhoodMode('all');
     };
@@ -306,6 +205,7 @@ export function GraphExplorer({
       const data = evt.target.data();
       setSelectedPath(null);
       setActiveRecTest(null);
+      setShowRightInspector(true);
       setSelectedEdge({
         id: data.id,
         source: data.source,
@@ -371,6 +271,7 @@ export function GraphExplorer({
     const cy = cyRef.current;
     if (cy) {
       cy.resize();
+      if (cy.nodes().nonempty()) cy.fit(undefined, 45);
     }
   }, [showLeftBrowser, showRightInspector]);
 
@@ -388,7 +289,7 @@ export function GraphExplorer({
     });
 
     if (filteredModel.nodes.length > 0) {
-      cy.layout(getLayoutOptions(layoutName)).run();
+      cy.layout(getLayoutOptions(layoutName, filteredModel)).run();
       cy.fit(undefined, 28);
     }
   }, [filteredModel, layoutName]);
@@ -452,21 +353,16 @@ export function GraphExplorer({
   function focusNode(nodePath) {
     setSelectedEdge(null);
     setSelectedPath(nodePath);
+    setShowRightInspector(true);
+    if (window.innerWidth <= 1100) setShowLeftBrowser(false);
     setActiveRecTest(null);
     setNeighborhoodMode('all');
     const cy = cyRef.current;
     if (cy) {
       const el = cy.getElementById(nodePath);
       if (el.nonempty()) {
-        const reduceMotion =
-          typeof window !== 'undefined' &&
-          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        if (reduceMotion) {
-          cy.center(el);
-          cy.zoom(Math.max(cy.zoom(), 1.15));
-        } else {
-          cy.animate({ center: { eles: el }, zoom: Math.max(cy.zoom(), 1.15) }, { duration: 180 });
-        }
+        cy.center(el);
+        cy.zoom(Math.max(cy.zoom(), 1.15));
       } else if (onFocusNeighborhood) {
         onFocusNeighborhood(nodePath);
       }
@@ -490,7 +386,7 @@ export function GraphExplorer({
     setNeighborhoodMode('all');
     const cy = cyRef.current;
     if (cy && filteredModel.nodes.length > 0) {
-      cy.layout(getLayoutOptions(layoutName)).run();
+      cy.layout(getLayoutOptions(layoutName, filteredModel)).run();
       cy.fit(undefined, 28);
     }
   }
@@ -498,7 +394,7 @@ export function GraphExplorer({
   function handleRecalculateLayout() {
     const cy = cyRef.current;
     if (cy && filteredModel.nodes.length > 0) {
-      cy.layout(getLayoutOptions(layoutName)).run();
+      cy.layout(getLayoutOptions(layoutName, filteredModel)).run();
       cy.fit(undefined, 28);
     }
   }
@@ -521,154 +417,52 @@ export function GraphExplorer({
 
   return (
     <section className="graph-workspace" aria-label="Interactive dependency graph explorer">
-      {/* Toolbar */}
       <div className="graph-toolbar">
-        <div className="row" style={{ flex: 1, minWidth: 260 }}>
-          <input
-            type="search"
-            aria-label="Search graph files"
-            placeholder="Search files by name, path, or extension..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ flex: 1, minWidth: 180 }}
-          />
-          <select
-            aria-label="Graph layout"
-            title="Select graph layout"
-            value={layoutName}
-            onChange={(e) => setLayoutName(e.target.value)}
-          >
-            <option value="breadthfirst">Dependency (Breadth-first)</option>
-            <option value="cose">Network (Force-directed)</option>
-            <option value="concentric">Compact (Concentric)</option>
+        <div className="graph-toolbar-main">
+          <input type="search" aria-label="Search graph files"
+            placeholder="Search files or paths" value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)} />
+          <select aria-label="Graph layout" value={layoutName} onChange={(e) => setLayoutName(e.target.value)}>
+            <option value="architecture">Dependency flow</option>
+            <option value="breadthfirst">Breadth-first</option>
+            <option value="cose">Network</option>
+            <option value="concentric">Concentric</option>
           </select>
+          <details className="graph-options">
+            <summary>Filters</summary>
+            <div className="graph-options-body" role="group" aria-label="Graph filters">
+              {[
+                ['showSource', 'Source files'], ['showTests', 'Test files'],
+                ['showImports', 'Imports'], ['showTestImports', 'Test edges'],
+                ['impactedOnly', 'Impacted only'], ['uncertainOnly', 'Uncertain only']
+              ].map(([key, label]) => (
+                <label key={key}><input type="checkbox" checked={filters[key]}
+                  disabled={key === 'impactedOnly' && !impactResult}
+                  onChange={() => toggleFilter(key)} /> {label}</label>
+              ))}
+            </div>
+          </details>
         </div>
-
-        <div className="row" role="group" aria-label="Graph filters">
-          {[
-            ['showSource', 'Source'],
-            ['showTests', 'Tests'],
-            ['showImports', 'Imports'],
-            ['showTestImports', 'Test edges']
-          ].map(([key, label]) => (
-            <label key={key} className="row" style={{ fontSize: '0.8rem' }}>
-              <input
-                type="checkbox"
-                checked={filters[key]}
-                onChange={() => toggleFilter(key)}
-              />
-              {label}
-            </label>
-          ))}
-          <label className="row" style={{ fontSize: '0.8rem' }}>
-            <input
-              type="checkbox"
-              checked={filters.impactedOnly}
-              onChange={() => toggleFilter('impactedOnly')}
-              disabled={!impactResult}
-            />
-            Impacted only
-          </label>
-          <label className="row" style={{ fontSize: '0.8rem' }}>
-            <input
-              type="checkbox"
-              checked={filters.uncertainOnly}
-              onChange={() => toggleFilter('uncertainOnly')}
-            />
-            Uncertain
-          </label>
-        </div>
-
-        <div className="row">
-          {selectedNode && onAnalyzeFile && (
-            <button
-              type="button"
-              title="Analyze impact for selected file"
-              onClick={() => onAnalyzeFile(selectedNode.path)}
-            >
-              Analyze impact
-            </button>
-          )}
-          {focusPath && onClearFocus && (
-            <button type="button" className="secondary" onClick={onClearFocus}>
-              Show full view
-            </button>
-          )}
-          <button
-            type="button"
-            className="secondary"
-            title="Zoom in"
-            aria-label="Zoom in"
-            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 1.25)}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Zoom out"
-            aria-label="Zoom out"
-            onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 0.8)}
-          >
-            -
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Fit graph to viewport"
-            aria-label="Fit graph to view"
-            onClick={() => cyRef.current?.fit(undefined, 28)}
-          >
-            Fit
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Re-run layout"
-            aria-label="Recalculate layout"
-            onClick={handleRecalculateLayout}
-          >
-            Layout
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            title="Reset filters, selection, and view"
-            aria-label="Reset graph"
-            onClick={handleResetGraph}
-          >
-            Reset
-          </button>
-          <button
-            type="button"
-            className={showLeftBrowser ? 'pill-active' : 'secondary'}
-            aria-label="Toggle file browser"
-            onClick={() => setShowLeftBrowser((v) => !v)}
-          >
-            Files
-          </button>
-          <button
-            type="button"
-            className={showRightInspector ? 'pill-active' : 'secondary'}
-            aria-label="Toggle inspector"
-            onClick={() => setShowRightInspector((v) => !v)}
-          >
-            Inspector
-          </button>
-          <button
-            type="button"
-            className={showHowToRead ? 'pill-active' : 'secondary'}
-            onClick={() => setShowHowToRead((v) => !v)}
-          >
-            Legend &amp; Help
-          </button>
-          <button
-            type="button"
-            className={showLessons ? 'pill-active' : 'secondary'}
-            onClick={() => setShowLessons((v) => !v)}
-          >
-            Lessons
-          </button>
+        <div className="graph-toolbar-actions">
+          <button type="button" className={showLeftBrowser ? 'pill-active' : 'secondary'}
+            aria-label="Toggle file browser" onClick={() => {
+              setShowLeftBrowser((v) => !v);
+              if (window.innerWidth <= 1100) setShowRightInspector(false);
+            }}>Files</button>
+          <button type="button" className={showRightInspector ? 'pill-active' : 'secondary'}
+            aria-label="Toggle inspector" onClick={() => {
+              setShowRightInspector((v) => !v);
+              if (window.innerWidth <= 1100) setShowLeftBrowser(false);
+            }}>Inspector</button>
+          <details className="graph-options">
+            <summary>More</summary>
+            <div className="graph-options-body">
+              <button type="button" className="secondary" onClick={handleRecalculateLayout}>Recalculate layout</button>
+              <button type="button" className="secondary" onClick={handleResetGraph}>Reset graph</button>
+              <button type="button" className="secondary" onClick={() => setShowHowToRead((v) => !v)}>Legend &amp; help</button>
+              <button type="button" className="secondary" onClick={() => setShowLessons((v) => !v)}>Lessons</button>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -788,6 +582,11 @@ export function GraphExplorer({
             role="img"
             aria-label="Cytoscape dependency and test impact graph"
           />
+          <div className="graph-zoom-controls" aria-label="Graph view controls">
+            <button type="button" className="secondary" aria-label="Zoom in" onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 1.25)}>+</button>
+            <button type="button" className="secondary" aria-label="Zoom out" onClick={() => cyRef.current?.zoom(cyRef.current.zoom() * 0.8)}>−</button>
+            <button type="button" className="secondary" aria-label="Fit graph to view" onClick={() => cyRef.current?.fit(undefined, 45)}>Fit</button>
+          </div>
           <div className="graph-legend-bar" aria-label="Graph legend">
             <span className="legend-item">
               <span className="legend-dot" style={{ background: 'var(--source-color)' }} /> Source
@@ -813,6 +612,10 @@ export function GraphExplorer({
         {/* Right Contextual Inspector */}
         {showRightInspector && (
           <aside className="graph-inspector" aria-label="Graph inspector">
+            <div className="graph-inspector-heading">
+              <strong>Inspector</strong>
+              <button type="button" className="secondary" onClick={() => setShowRightInspector(false)} aria-label="Close inspector">×</button>
+            </div>
             <section className="nested-card stack" aria-label="Selected node details">
               <h2 style={{ margin: 0, fontSize: '0.92rem' }}>
                 {selectedEdge ? 'Edge Details' : selectedNode ? 'Node Inspector' : 'Explore the Graph'}
@@ -980,18 +783,6 @@ export function GraphExplorer({
                           className="secondary"
                           style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
                           onClick={() => {
-                            if (activeLayer === null || activeLayer >= layers.length - 1) setActiveLayer(0);
-                            setIsPlayingLayers((p) => !p);
-                          }}
-                        >
-                          {isPlayingLayers ? 'Pause' : 'Play'}
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary"
-                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
-                          onClick={() => {
-                            setIsPlayingLayers(false);
                             setSelectedPath(null);
                             setActiveRecTest(null);
                             setActiveLayer((prev) =>
@@ -1006,7 +797,6 @@ export function GraphExplorer({
                           className="secondary"
                           style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
                           onClick={() => {
-                            setIsPlayingLayers(false);
                             setActiveLayer(null);
                           }}
                         >
@@ -1020,10 +810,9 @@ export function GraphExplorer({
                             setSelectedPath(null);
                             setActiveRecTest(null);
                             setActiveLayer(0);
-                            setIsPlayingLayers(true);
                           }}
                         >
-                          Replay
+                          Start at layer 0
                         </button>
                         {onClearImpact && (
                           <button

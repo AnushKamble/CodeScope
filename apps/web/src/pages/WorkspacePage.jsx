@@ -1,16 +1,65 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ADVISORY_DISCLAIMER } from '@patchwork/contracts/constants';
 import { computeImpact, getSnapshotGraph } from '../api.js';
+import { architecturePositions } from '../graph/layout.js';
 import { buildPath } from '../app/router.jsx';
 import {
   CopyButton,
   EmptyState,
   ErrorState,
-  PageHeader,
   StatusBadge
 } from '../components/common/CommonUi.jsx';
 
 const NEW_REPO_CLI = 'pnpm --filter @patchwork/import-cli start -- --path ./your-repo --name your-repo';
+
+function SnapshotMap({ nodes, edges, loading }) {
+  const map = useMemo(() => {
+    const byPath = new Map(nodes.map((n) => [n.path, n]));
+    const links = edges.filter((e) => byPath.has(e.sourcePath) && byPath.has(e.targetPath));
+    const incoming = new Set(links.map((e) => e.targetPath));
+    const first = links.find((e) => !incoming.has(e.sourcePath))?.sourcePath || links[0]?.sourcePath || nodes[0]?.path;
+    if (!first) return { points: [], links: [] };
+    const paths = [first];
+    for (let i = 0; i < paths.length && paths.length < 7; i += 1) {
+      for (const e of links) {
+        const other = e.sourcePath === paths[i] ? e.targetPath : e.targetPath === paths[i] ? e.sourcePath : null;
+        if (other && !paths.includes(other) && paths.length < 7) paths.push(other);
+      }
+    }
+    const selected = paths.map((path) => ({ ...byPath.get(path), id: path }));
+    const selectedLinks = links.filter((e) => paths.includes(e.sourcePath) && paths.includes(e.targetPath));
+    const positions = architecturePositions(selected, selectedLinks.map((e) => ({ source: e.sourcePath, target: e.targetPath })));
+    const xs = [...positions.values()].map((p) => p.x);
+    const ys = [...positions.values()].map((p) => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const points = selected.map((n) => {
+      const pos = positions.get(n.id);
+      return { ...n, x: 55 + (maxX === minX ? 0.5 : (pos.x - minX) / (maxX - minX)) * 385,
+        y: 38 + (maxY === minY ? 0.5 : (pos.y - minY) / (maxY - minY)) * 180 };
+    });
+    return { points, links: selectedLinks };
+  }, [nodes, edges]);
+  const lookup = new Map(map.points.map((p) => [p.path, p]));
+  if (!map.points.length) return <div className="scope-map-empty">{loading ? 'Loading snapshot map…' : 'Import a snapshot to view its dependency map.'}</div>;
+  return (
+    <svg className="scope-map-svg" viewBox="0 0 500 270" role="img" aria-label="Dependency map of the selected snapshot">
+      {map.links.map((e, i) => {
+        const a = lookup.get(e.sourcePath), b = lookup.get(e.targetPath);
+        const mid = (a.x + b.x) / 2;
+        return <path key={i} d={`M ${a.x} ${a.y} C ${mid} ${a.y}, ${mid} ${b.y}, ${b.x} ${b.y}`}
+          className={e.kind === 'test_imports' ? 'scope-map-test-edge' : 'scope-map-edge'} />;
+      })}
+      {map.points.map((p) => (
+        <g key={p.path} transform={`translate(${p.x} ${p.y})`}>
+          <rect x="-15" y="-15" width="30" height="30" className={p.isTest ? 'scope-map-test' : 'scope-map-node'} />
+          <path d="M-5 -6 H2 L6 -2 V6 H-5 Z M2 -6 V-2 H6" className="scope-map-file" />
+          <text y="30" textAnchor="middle">{p.fileName || p.path.split('/').pop()}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
 
 export function WorkspacePage({
   repos,
@@ -73,198 +122,64 @@ export function WorkspacePage({
 
   return (
     <div className="page-container">
-      <PageHeader
-        title="See how a code change affects your tests."
-        subtitle="Local-first JS/TS static dependency analysis, reverse-BFS impact traversal, and evidence-linked test recommendations."
-        actions={
-          <>
+      <section className="scope-hero">
+        <div className="scope-hero-bar">
+          <span><i className="scope-pixel-mark" aria-hidden="true" /> CODESCOPE / WORKSPACE</span>
+          <span>JS + TS ANALYSIS</span>
+        </div>
+        <div className="scope-hero-copy">
+          <div className="scope-eyebrow"><span className="scope-pulse" /> DEPENDENCY INTELLIGENCE</div>
+          <h1>Trace the change.<br /><span>Map the impact.</span></h1>
+          <p>Explore your repository’s dependency map, trace affected modules, and choose candidate tests with evidence.</p>
+          <div className="scope-hero-actions">
             {sampleRepo && sampleSnapshot && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() =>
-                  onNavigate(
-                    buildPath('graph', {
-                      repositoryId: sampleRepo.id,
-                      snapshotId: sampleSnapshot.id
-                    })
-                  )
-                }
-              >
-                Explore sample repository
-              </button>
+              <button type="button" className="scope-primary" onClick={() => onNavigate(buildPath('graph', {
+                repositoryId: sampleRepo.id, snapshotId: sampleSnapshot.id
+              }))}>Explore dependency map <span aria-hidden="true">↗</span></button>
             )}
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate(
-                  repos[0]
-                    ? buildPath('import', { repositoryId: repos[0].id })
-                    : buildPath('repositories')
-                )
-              }
-            >
+            <button type="button" className="secondary" onClick={() => onNavigate(buildPath('import'))}>
               Import repository
             </button>
-          </>
-        }
-      />
-
+          </div>
+        </div>
+        <div className="scope-hero-map">
+          <div className="scope-map-heading"><span>FIG. 01 / DEPENDENCY MAP</span><span>{sampleSnapshot ? 'Snapshot preview' : 'No snapshot'}</span></div>
+          <SnapshotMap nodes={sampleNodes} edges={sampleEdges} loading={sampleGraph.loading} />
+          {sampleSnapshot && <div className="scope-map-footer">
+            <span>{sampleRepo.name}</span><span>{sampleSnapshot.fileCount} files · {sampleEdges.length} resolved edges in view</span>
+          </div>}
+        </div>
+      </section>
       {error && <ErrorState message={error} onRetry={onRetry} />}
-
-      {/* Interactive Sample Preview */}
-      {!sampleRepo || !sampleSnapshot ? (
-        <EmptyState
-          title="No indexed repository snapshot found"
-          description="Run the local CLI in your repository directory to walk JS/TS files and upload a bounded snapshot without executing repository code."
-          action={
-            <div className="stack">
-              <pre className="code-block">{NEW_REPO_CLI}</pre>
-              <div className="row">
-                <CopyButton text={NEW_REPO_CLI} onCopied={onNotify} />
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => onNavigate(buildPath('repositories'))}
-                >
-                  Open Repositories
-                </button>
-              </div>
-            </div>
-          }
-        />
-      ) : (
-        <section className="panel stack" aria-label="Interactive sample preview">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <div className="row">
-              <h2 style={{ margin: 0, fontSize: '1.05rem' }}>
-                Saved Snapshot Preview: {sampleRepo.name}
-              </h2>
-              <span className="mono" style={{ color: 'var(--text-muted)' }}>
-                #{sampleSnapshot.contentHash.slice(0, 8)}
-              </span>
-              <StatusBadge status={sampleSnapshot.state} />
-            </div>
-            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              {sampleSnapshot.fileCount} files · Import arrows: importer -&gt; imported
-            </span>
+      {sampleRepo && sampleSnapshot ? (
+        <section className="scope-check panel" aria-label="Quick impact check">
+          <div><div className="scope-eyebrow">QUICK CHECK</div><h2>Trace a changed file</h2>
+            <p>Select a file to find candidate tests through static imports.</p></div>
+          <div className="scope-check-controls">
+            <label htmlFor="workspace-sample-file">Changed file</label>
+            <select id="workspace-sample-file" value={selectedFile} onChange={(e) => {
+              setSelectedFile(e.target.value); setImpactState({ data: null, loading: false, error: '' });
+            }}>{sampleNodes.map((n) => <option key={n.id} value={n.path}>{n.path}</option>)}</select>
+            <button type="button" disabled={!selectedFile || impactState.loading} onClick={handleQuickImpact}>
+              {impactState.loading ? 'Analyzing…' : 'Analyze impact'}
+            </button>
           </div>
-
-          {sampleSnapshot.state === 'partial' && (
-            <div className="banner banner-warn">
-              Partial static coverage: dynamic imports/requires or parse issues are recorded on this
-              snapshot.
-            </div>
-          )}
-
+          {sampleSnapshot.state === 'partial' && <div className="banner banner-warn">Static coverage is partial. Review diagnostics before interpreting results.</div>}
           {sampleGraph.error && <ErrorState message={sampleGraph.error} />}
-
-          <div className="grid-12">
-            <div className="col-6 nested-card stack">
-              <strong style={{ fontSize: '0.86rem' }}>
-                Static Dependency Edges ({sampleEdges.length})
-              </strong>
-              {sampleGraph.loading ? (
-                <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                  Loading sample edges...
-                </span>
-              ) : (
-                <ul className="compact-list mono" style={{ fontSize: '0.8rem', maxHeight: 165, overflowY: 'auto' }}>
-                  {sampleEdges.slice(0, 8).map((edge, idx) => (
-                    <li key={idx}>
-                      {edge.sourcePath} -&gt; {edge.targetPath} ({edge.kind})
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="col-6 nested-card stack">
-              <strong style={{ fontSize: '0.86rem' }}>Quick Impact Check</strong>
-              <div className="row">
-                <label htmlFor="workspace-sample-file" style={{ fontSize: '0.82rem' }}>
-                  Select changed file
-                </label>
-                <select
-                  id="workspace-sample-file"
-                  value={selectedFile}
-                  onChange={(e) => {
-                    setSelectedFile(e.target.value);
-                    setImpactState({ data: null, loading: false, error: '' });
-                  }}
-                  style={{ flex: 1 }}
-                >
-                  {sampleNodes.map((n) => (
-                    <option key={n.id} value={n.path}>
-                      {n.path}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!selectedFile || impactState.loading}
-                  onClick={handleQuickImpact}
-                >
-                  {impactState.loading ? 'Analyzing...' : 'Analyze impact'}
-                </button>
-              </div>
-
-              {impactState.error && <ErrorState message={impactState.error} />}
-
-              {impactState.data && (
-                <div className="stack" style={{ fontSize: '0.83rem' }} aria-label="Workspace impact summary">
-                  <div>
-                    <strong>Candidate Tests ({impactState.data.recommendations.length}):</strong>{' '}
-                    {impactState.data.recommendations.length === 0 ? (
-                      <span style={{ color: 'var(--text-secondary)' }}>
-                        None reached via static imports.
-                      </span>
-                    ) : (
-                      <span className="mono">
-                        {impactState.data.recommendations.map((r) => r.testPath).join(', ')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="row">
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() =>
-                        onNavigate(
-                          buildPath('impact', {
-                            repositoryId: sampleRepo.id,
-                            snapshotId: sampleSnapshot.id
-                          })
-                        )
-                      }
-                    >
-                      Open Full Impact View
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() =>
-                        onNavigate(
-                          `${buildPath('graph', {
-                            repositoryId: sampleRepo.id,
-                            snapshotId: sampleSnapshot.id
-                          })}?changed=${encodeURIComponent(selectedFile)}`
-                        )
-                      }
-                    >
-                      View in Graph Explorer
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                {ADVISORY_DISCLAIMER}
-              </div>
-            </div>
-          </div>
+          {impactState.error && <ErrorState message={impactState.error} />}
+          {impactState.data && <div className="scope-check-result">
+            <strong>{impactState.data.recommendations.length} candidate tests</strong>
+            <span className="mono">{impactState.data.recommendations.map((r) => r.testPath).join(', ') || 'No tests reached through static imports.'}</span>
+            <button type="button" className="secondary" onClick={() => onNavigate(buildPath('impact', {
+              repositoryId: sampleRepo.id, snapshotId: sampleSnapshot.id
+            }))}>Open impact analysis</button>
+          </div>}
+          <small>{ADVISORY_DISCLAIMER}</small>
         </section>
-      )}
+      ) : !error && <EmptyState title="Import your first snapshot"
+        description="Use the local CLI to index JS/TS files without executing repository code."
+        action={<div className="stack"><pre className="code-block">{NEW_REPO_CLI}</pre>
+          <CopyButton text={NEW_REPO_CLI} onCopied={onNotify} /></div>} />}
 
       {/* Recent Repositories below the preview */}
       {repos.length > 0 && (

@@ -10,6 +10,7 @@ import {
   serviceUnavailable
 } from '@patchwork/contracts';
 import { createPool, createStore } from '@patchwork/db';
+import { cloneAndWalkGithubRepo } from './github-import.js';
 import {
   buildBoundedGraph,
   compareSnapshots,
@@ -29,6 +30,11 @@ function assertUuid(value, label) {
 export function buildApp(options = {}) {
   const pool = options.pool ?? (options.store ? null : createPool());
   const store = options.store ?? createStore(pool);
+  const cloneGithubRepo = options.cloneGithubRepo ?? cloneAndWalkGithubRepo;
+  const onSnapshotQueued = options.onSnapshotQueued ?? null;
+  const rateLimitMax = options.githubImportRateLimit ?? 5;
+  const rateWindowMs = 60_000;
+  const importHits = new Map();
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -125,6 +131,39 @@ export function buildApp(options = {}) {
     }
     const repo = await store.createRepository(name.trim());
     return reply.code(201).send(repo);
+  });
+
+  app.post('/api/v1/repositories/import-github', async (request, reply) => {
+    const clientIp = request.ip || '127.0.0.1';
+    const now = Date.now();
+    const recent = (importHits.get(clientIp) || []).filter((ts) => now - ts < rateWindowMs);
+    if (recent.length >= rateLimitMax) {
+      throw new AppError(429, 'RATE_LIMITED', 'Too many GitHub import requests; please wait a minute');
+    }
+    recent.push(now);
+    importHits.set(clientIp, recent);
+
+    const { url, branch = null, name = null } = request.body || {};
+    const cloned = await cloneGithubRepo({ url, branch });
+    const repoName =
+      typeof name === 'string' && name.trim().length > 0 ? name.trim() : cloned.repositoryName;
+
+    const repo = await store.createRepository(repoName);
+    const result = await store.createSnapshot(repo.id, {
+      files: cloned.files,
+      commitSha: cloned.commitSha
+    });
+
+    if (!result.duplicate && onSnapshotQueued) {
+      Promise.resolve().then(() => onSnapshotQueued(result.snapshot.id)).catch(() => {});
+    }
+
+    return reply.code(202).send({
+      repository: repo,
+      duplicate: result.duplicate,
+      snapshot: result.snapshot,
+      indexJob: result.indexJob
+    });
   });
 
   app.post('/api/v1/repositories/:id/snapshots', async (request, reply) => {

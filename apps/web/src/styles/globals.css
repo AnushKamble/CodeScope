@@ -595,3 +595,156 @@ pre.code-block {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Pixelated How-It-Works Modal & Animations */
+.pixel-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(6, 9, 18, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.pixel-modal {
+  width: min(860px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background-color: var(--bg-sidebar);
+  background-image: radial-gradient(#1f2d45 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 2px solid var(--border-strong);
+  box-shadow:
+    0 0 0 2px var(--bg-app),
+    6px 6px 0 0 rgba(114, 167, 248, 0.25);
+  padding: 1.25rem;
+}
+
+.pixel-pipeline {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  overflow-x: auto;
+  padding: 0.5rem 0.25rem 0.9rem;
+}
+
+.pixel-step-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1 0 auto;
+}
+
+.pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 112px;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0;
+  background: var(--bg-nested);
+  color: var(--text-secondary);
+  border: 2px solid var(--border);
+  box-shadow: 3px 3px 0 0 #070b14;
+  transition: transform 140ms steps(3), border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  transform: translate(-1px, -1px);
+}
+
+.pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block.pixel-block-passed {
+  border-color: rgba(114, 167, 248, 0.45);
+  color: var(--text-primary);
+}
+
+.pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block.pixel-block-active,
+.pixel-modal-backdrop .pixel-modal .pixel-pipeline .pixel-step-wrap button.pixel-block.pixel-block-active:hover:not(:disabled) {
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  border-color: var(--step-accent, var(--accent));
+  box-shadow:
+    4px 4px 0 0 var(--step-accent, var(--accent)),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  animation: pixelBlockPulse 1.6s steps(4) infinite;
+}
+
+.pixel-step-num {
+  font-size: 0.72rem;
+  color: var(--step-accent, var(--accent));
+}
+
+.pixel-step-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pixel-connector {
+  position: relative;
+  width: 28px;
+  height: 4px;
+  background: var(--border);
+  margin: 0 2px;
+  overflow: hidden;
+}
+
+.pixel-connector-lit {
+  background: var(--accent);
+}
+
+.pixel-packet {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: -8px;
+  width: 8px;
+  height: 4px;
+  background: #f1f5ff;
+}
+
+.pixel-connector-flow .pixel-packet {
+  display: block;
+  animation: pixelPacketMove 0.9s steps(6) infinite;
+}
+
+.pixel-detail-card {
+  background: var(--bg-panel);
+  border: 2px solid var(--step-accent, var(--accent));
+  box-shadow: 4px 4px 0 0 #070b14;
+  padding: 0.95rem 1.05rem;
+  animation: pixelCardEnter 180ms steps(4);
+}
+
+@keyframes pixelBlockPulse {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-1px, -2px);
+  }
+}
+
+@keyframes pixelPacketMove {
+  0% {
+    left: -8px;
+  }
+  100% {
+    left: 28px;
+  }
+}
+
+@keyframes pixelCardEnter {
+  0% {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

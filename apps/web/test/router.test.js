@@ -5,6 +5,7 @@ describe('app router', () => {
   it('matches all primary CodeScope routes', () => {
     expect(matchRoute('/')).toEqual({ page: 'workspace', params: {} });
     expect(matchRoute('/repositories')).toEqual({ page: 'repositories', params: {} });
+    expect(matchRoute('/import')).toEqual({ page: 'import', params: {} });
     expect(matchRoute('/repositories/r1')).toEqual({
       page: 'overview',
       params: { repositoryId: 'r1' }

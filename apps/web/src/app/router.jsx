@@ -14,6 +14,7 @@ export function matchRoute(pathname) {
 
   if (clean === '/') return { page: 'workspace', params: {} };
   if (clean === '/repositories') return { page: 'repositories', params: {} };
+  if (clean === '/import') return { page: 'import', params: {} };
   if (clean === '/impact') return { page: 'impact', params: {} };
   if (clean === '/graph') return { page: 'graph', params: {} };
   if (clean === '/diagnostics') return { page: 'diagnostics', params: {} };
@@ -80,7 +81,7 @@ export function buildPath(page, { repositoryId, snapshotId } = {}) {
   if (page === 'workspace') return '/';
   if (page === 'repositories') return '/repositories';
   if (page === 'import') {
-    return repositoryId ? `/repositories/${encodeURIComponent(repositoryId)}/import` : '/repositories';
+    return repositoryId ? `/repositories/${encodeURIComponent(repositoryId)}/import` : '/import';
   }
   if (page === 'history') {
     return repositoryId ? `/repositories/${encodeURIComponent(repositoryId)}/history` : '/history';
