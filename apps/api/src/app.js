@@ -1,5 +1,8 @@
 import Fastify from 'fastify';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ADVISORY_DISCLAIMER,
   AppError,
@@ -21,6 +24,31 @@ import {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMIT_SHA_RE = /^[a-f0-9]{7,40}$/;
 
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8'
+};
+
+function resolveWebDistDir(options) {
+  if (options.webDistDir) {
+    return path.resolve(options.webDistDir);
+  }
+  if (options.serveWeb ?? process.env.SERVE_WEB === 'true') {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    return path.resolve(here, '../../web/dist');
+  }
+  return null;
+}
+
 function assertUuid(value, label) {
   if (typeof value !== 'string' || !UUID_RE.test(value)) {
     throw badRequest(`Invalid ${label} UUID`);
@@ -32,12 +60,14 @@ export function buildApp(options = {}) {
   const store = options.store ?? createStore(pool);
   const cloneGithubRepo = options.cloneGithubRepo ?? cloneAndWalkGithubRepo;
   const onSnapshotQueued = options.onSnapshotQueued ?? null;
+  const webDistDir = resolveWebDistDir(options);
   const rateLimitMax = options.githubImportRateLimit ?? 5;
   const rateWindowMs = 60_000;
   const importHits = new Map();
 
   const app = Fastify({
     logger: options.logger ?? false,
+    trustProxy: options.trustProxy ?? process.env.TRUST_PROXY === 'true',
     bodyLimit: IMPORT_LIMITS.maxTotalBytes + 1024 * 1024,
     genReqId: () => crypto.randomUUID()
   });
@@ -48,12 +78,20 @@ export function buildApp(options = {}) {
     });
   }
 
-  app.addHook('onSend', async (_request, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
-    reply.header('Cache-Control', 'no-store');
+    const isApi = request.url.startsWith('/api/');
+    if (isApi || !webDistDir) {
+      reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+      reply.header('Cache-Control', 'no-store');
+    } else {
+      reply.header(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'"
+      );
+    }
     return payload;
   });
 
@@ -291,6 +329,73 @@ export function buildApp(options = {}) {
     });
     return reply.header('content-type', exported.contentType).send(exported.body);
   });
+
+  if (webDistDir) {
+    app.get('/*', async (request, reply) => {
+      if (request.url.startsWith('/api/')) {
+        return reply.code(404).send({
+          error: {
+            code: 'NOT_FOUND',
+            message: 'API route not found',
+            requestId: request.id
+          }
+        });
+      }
+
+      const rawPath = (request.url.split('?')[0] || '/').replace(/^\/+/, '');
+      let decoded = rawPath;
+      try {
+        decoded = decodeURIComponent(rawPath);
+      } catch {
+        return reply.code(400).send({
+          error: { code: 'BAD_REQUEST', message: 'Invalid URL encoding', requestId: request.id }
+        });
+      }
+
+      if (decoded.includes('\0')) {
+        return reply.code(400).send({
+          error: { code: 'BAD_REQUEST', message: 'Invalid path', requestId: request.id }
+        });
+      }
+
+      const candidate = path.resolve(webDistDir, decoded || 'index.html');
+      const isInside =
+        candidate === webDistDir || candidate.startsWith(webDistDir + path.sep);
+      if (!isInside) {
+        return reply.code(403).send({
+          error: { code: 'FORBIDDEN', message: 'Path traversal rejected', requestId: request.id }
+        });
+      }
+
+      let targetFile = candidate;
+      let isAsset = false;
+      try {
+        const stat = await fs.stat(targetFile);
+        if (stat.isDirectory()) {
+          targetFile = path.join(webDistDir, 'index.html');
+        } else {
+          isAsset = decoded.startsWith('assets/');
+        }
+      } catch {
+        // SPA fallback for client-side routes (only when not requesting a specific missing asset file)
+        if (decoded.startsWith('assets/')) {
+          return reply.code(404).send({
+            error: { code: 'NOT_FOUND', message: 'Asset not found', requestId: request.id }
+          });
+        }
+        targetFile = path.join(webDistDir, 'index.html');
+      }
+
+      const ext = path.extname(targetFile).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      const body = await fs.readFile(targetFile);
+      reply.header(
+        'Cache-Control',
+        isAsset ? 'public, max-age=31536000, immutable' : 'no-cache'
+      );
+      return reply.type(contentType).send(body);
+    });
+  }
 
   return app;
 }

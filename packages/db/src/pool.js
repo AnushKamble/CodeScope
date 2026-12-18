@@ -7,10 +7,21 @@ export function getDatabaseUrl() {
 }
 
 export function createPool(connectionString = getDatabaseUrl()) {
+  const useSsl =
+    process.env.DATABASE_SSL === 'true' ||
+    (typeof connectionString === 'string' && connectionString.includes('sslmode=require'));
+
   return new Pool({
     connectionString,
     max: 10,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000
+    connectionTimeoutMillis: 5_000,
+    ...(useSsl
+      ? {
+          ssl: {
+            rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true'
+          }
+        }
+      : {})
   });
 }

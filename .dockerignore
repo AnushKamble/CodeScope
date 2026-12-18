@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+.git
+.env
+apps/web/dist
+apps/web/test-results
+apps/web/playwright-report
+docs/screenshots
+coverage
+*.log
