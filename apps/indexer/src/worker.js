@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { PARSER_VERSION } from '@patchwork/contracts';
 import { createPool, createStore } from '@patchwork/db';
 import { analyzeSnapshot } from './analyzer.js';
@@ -103,7 +105,7 @@ export function startWorkerLoop(store, options = {}) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const pool = createPool();
   const store = createStore(pool);
   const loop = startWorkerLoop(store);

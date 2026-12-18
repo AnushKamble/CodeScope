@@ -88,7 +88,7 @@ export function validateGithubBranch(branch) {
   return trimmed;
 }
 
-async function walkClonedDir(rootDir) {
+export async function walkClonedDir(rootDir) {
   const files = [];
   let totalBytes = 0;
 

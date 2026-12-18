@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computeSnapshotHash } from '@patchwork/contracts';
 import { createPool, createStore, runMigrations } from '@patchwork/db';
 import { buildApp } from './app.js';
 import { walkClonedDir } from './github-import.js';
@@ -15,27 +14,23 @@ const embeddedWorker = process.env.EMBEDDED_WORKER !== 'false';
 const seedSample = process.env.SEED_SAMPLE !== 'false';
 
 async function seedSampleRepositoryIfEmpty(store) {
-  const existing = await store.listRepositories({ limit: 1 });
+  const existing = await store.listRepositories(1);
   if (existing.items && existing.items.length > 0) {
     return;
   }
 
   const sampleDir = path.join(REPO_ROOT, 'packages/fixtures/sample-repo');
-  const walked = await walkClonedDir(sampleDir);
-  if (walked.files.length === 0) {
+  const files = await walkClonedDir(sampleDir);
+  if (files.length === 0) {
     return;
   }
 
-  const repo = await store.createRepository({
-    name: 'sample-repo',
-    rootLabel: 'sample-repo'
-  });
-  const snapshotHash = computeSnapshotHash(walked.files);
+  const repo = await store.createRepository('sample-repo');
   await store.createSnapshot(repo.id, {
-    snapshotHash,
-    files: walked.files
+    files,
+    commitSha: null
   });
-  console.log(`Seeded sample-repo (${walked.files.length} files) for first-run exploration.`);
+  console.log(`Seeded sample-repo (${files.length} files) for first-run exploration.`);
 }
 
 const pool = createPool();
