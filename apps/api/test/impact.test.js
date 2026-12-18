@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import {
   buildBoundedGraph,
+  compareSnapshots,
   computeReverseImpact,
   formatTestPlanExport
 } from '../src/impact.js';
@@ -197,5 +198,37 @@ describe('impact & export API routes', () => {
     expect(graphJson.nodes[0]).toHaveProperty('outDegree');
 
     await app.close();
+  });
+
+  it('compares snapshots deterministically and rejects cross-repo comparisons', () => {
+    const base = createFixtureGraphData();
+    base.snapshot.repositoryId = 'repo-1';
+    base.files = base.files.map((f) => ({ ...f, contentHash: `h-${f.id}` }));
+
+    const identical = compareSnapshots(base, base);
+    expect(identical.files).toEqual({ added: [], removed: [], changed: [] });
+    expect(identical.edges).toEqual({ added: [], removed: [] });
+
+    const target = createFixtureGraphData();
+    target.snapshot.id = '22222222-2222-4222-8222-222222222222';
+    target.snapshot.repositoryId = 'repo-1';
+    target.snapshot.parserVersion = '2.0.0-ts-ast';
+    target.files = target.files.map((f) => ({
+      ...f,
+      contentHash: f.path === 'src/math.js' ? 'changed-hash' : `h-${f.id}`
+    }));
+    target.files.push({ id: 'f8', path: 'src/new.js', contentHash: 'h-new', isTest: false });
+    target.edges.push({ sourceFileId: 'f8', targetFileId: 'f1', kind: 'imports' });
+
+    const diff = compareSnapshots(base, target);
+    expect(diff.parserVersionMismatch).toBe(true);
+    expect(diff.files.added).toEqual(['src/new.js']);
+    expect(diff.files.changed).toHaveLength(1);
+    expect(diff.edges.added).toEqual([
+      { sourcePath: 'src/new.js', targetPath: 'src/math.js', kind: 'imports' }
+    ]);
+
+    const otherRepo = { ...target, snapshot: { ...target.snapshot, repositoryId: 'repo-2' } };
+    expect(() => compareSnapshots(base, otherRepo)).toThrow(/different repositories/i);
   });
 });

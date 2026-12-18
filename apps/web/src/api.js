@@ -53,6 +53,14 @@ export function listRepositorySnapshots(repositoryId, { limit = 50, cursor = nul
   });
 }
 
+export function compareRepositorySnapshots(repositoryId, baseId, targetId, { signal } = {}) {
+  const params = new URLSearchParams({ base: baseId, target: targetId });
+  return requestJson(
+    `/repositories/${encodeURIComponent(repositoryId)}/snapshots/compare?${params.toString()}`,
+    { signal }
+  );
+}
+
 export function getSnapshot(snapshotId, { signal } = {}) {
   return requestJson(`/snapshots/${encodeURIComponent(snapshotId)}`, { signal });
 }

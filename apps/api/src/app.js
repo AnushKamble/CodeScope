@@ -12,6 +12,7 @@ import {
 import { createPool, createStore } from '@patchwork/db';
 import {
   buildBoundedGraph,
+  compareSnapshots,
   computeReverseImpact,
   formatTestPlanExport
 } from './impact.js';
@@ -150,6 +151,24 @@ export function buildApp(options = {}) {
     assertUuid(request.params.id, 'repository id');
     const { limit, cursor } = request.query || {};
     return store.listRepositorySnapshots(request.params.id, { limit, cursor });
+  });
+
+  app.get('/api/v1/repositories/:id/snapshots/compare', async (request) => {
+    assertUuid(request.params.id, 'repository id');
+    const { base, target } = request.query || {};
+    assertUuid(base, 'base snapshot id');
+    assertUuid(target, 'target snapshot id');
+    const [baseData, targetData] = await Promise.all([
+      store.getSnapshotGraphData(base),
+      store.getSnapshotGraphData(target)
+    ]);
+    if (
+      baseData.snapshot.repositoryId !== request.params.id ||
+      targetData.snapshot.repositoryId !== request.params.id
+    ) {
+      throw badRequest('Both snapshots must belong to the requested repository');
+    }
+    return compareSnapshots(baseData, targetData);
   });
 
   app.get('/api/v1/snapshots/:id', async (request) => {

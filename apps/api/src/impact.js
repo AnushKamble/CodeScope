@@ -1,4 +1,10 @@
-import { ADVISORY_DISCLAIMER, IMPORT_LIMITS, badRequest, notFound } from '@patchwork/contracts';
+import {
+  ADVISORY_DISCLAIMER,
+  IMPORT_LIMITS,
+  badRequest,
+  conflict,
+  notFound
+} from '@patchwork/contracts';
 
 function compareStrings(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -422,5 +428,104 @@ export function formatTestPlanExport({ snapshot, impactResult, format = 'text' }
   return {
     contentType: 'text/plain; charset=utf-8',
     body: `${lines.join('\n')}\n`
+  };
+}
+
+export function compareSnapshots(baseData, targetData) {
+  if (baseData.snapshot.repositoryId !== targetData.snapshot.repositoryId) {
+    throw conflict('Cannot compare snapshots from different repositories');
+  }
+
+  const baseFiles = new Map(baseData.files.map((f) => [f.path, f]));
+  const targetFiles = new Map(targetData.files.map((f) => [f.path, f]));
+
+  const addedFiles = [];
+  const removedFiles = [];
+  const changedFiles = [];
+
+  for (const [p, tf] of targetFiles.entries()) {
+    const bf = baseFiles.get(p);
+    if (!bf) {
+      addedFiles.push(p);
+    } else if (bf.contentHash && tf.contentHash && bf.contentHash !== tf.contentHash) {
+      changedFiles.push({ path: p, oldHash: bf.contentHash, newHash: tf.contentHash });
+    }
+  }
+  for (const p of baseFiles.keys()) {
+    if (!targetFiles.has(p)) {
+      removedFiles.push(p);
+    }
+  }
+
+  addedFiles.sort(compareStrings);
+  removedFiles.sort(compareStrings);
+  changedFiles.sort((a, b) => compareStrings(a.path, b.path));
+
+  function edgeKeySet(data) {
+    const byId = new Map(data.files.map((f) => [f.id, f.path]));
+    const map = new Map();
+    for (const e of data.edges) {
+      if (!e.targetFileId) continue;
+      const src = byId.get(e.sourceFileId);
+      const tgt = byId.get(e.targetFileId);
+      if (!src || !tgt) continue;
+      const key = `${src}->${tgt}:${e.kind}`;
+      map.set(key, { sourcePath: src, targetPath: tgt, kind: e.kind });
+    }
+    return map;
+  }
+
+  const baseEdges = edgeKeySet(baseData);
+  const targetEdges = edgeKeySet(targetData);
+  const addedEdges = [];
+  const removedEdges = [];
+
+  for (const [k, v] of targetEdges.entries()) {
+    if (!baseEdges.has(k)) addedEdges.push(v);
+  }
+  for (const [k, v] of baseEdges.entries()) {
+    if (!targetEdges.has(k)) removedEdges.push(v);
+  }
+  addedEdges.sort((a, b) => compareStrings(a.sourcePath, b.sourcePath) || compareStrings(a.targetPath, b.targetPath));
+  removedEdges.sort((a, b) => compareStrings(a.sourcePath, b.sourcePath) || compareStrings(a.targetPath, b.targetPath));
+
+  function issueKeySet(data) {
+    const byId = new Map(data.files.map((f) => [f.id, f.path]));
+    const map = new Map();
+    for (const i of data.issues || []) {
+      const fp = i.fileId ? byId.get(i.fileId) || null : null;
+      const key = `${fp || ''}:${i.code}:${i.message}`;
+      map.set(key, { filePath: fp, code: i.code, severity: i.severity, message: i.message });
+    }
+    return map;
+  }
+
+  const baseIssues = issueKeySet(baseData);
+  const targetIssues = issueKeySet(targetData);
+  const addedIssues = [];
+  const resolvedIssues = [];
+
+  for (const [k, v] of targetIssues.entries()) {
+    if (!baseIssues.has(k)) addedIssues.push(v);
+  }
+  for (const [k, v] of baseIssues.entries()) {
+    if (!targetIssues.has(k)) resolvedIssues.push(v);
+  }
+
+  const parserVersionMismatch =
+    baseData.snapshot.parserVersion !== targetData.snapshot.parserVersion;
+
+  return {
+    baseSnapshotId: baseData.snapshot.id,
+    targetSnapshotId: targetData.snapshot.id,
+    parserVersionMismatch,
+    warnings: parserVersionMismatch
+      ? [
+          `Parser version changed from ${baseData.snapshot.parserVersion} to ${targetData.snapshot.parserVersion}; edge differences may reflect parser changes.`
+        ]
+      : [],
+    files: { added: addedFiles, removed: removedFiles, changed: changedFiles },
+    edges: { added: addedEdges, removed: removedEdges },
+    issues: { added: addedIssues, resolved: resolvedIssues }
   };
 }

@@ -460,7 +460,7 @@ export function createStore(pool) {
       }
 
       const filesRes = await pool.query(
-        `SELECT id, path, language, is_test, parse_state
+        `SELECT id, path, language, content_hash, is_test, parse_state
          FROM indexed_files
          WHERE snapshot_id = $1
          ORDER BY path ASC`,
@@ -487,6 +487,7 @@ export function createStore(pool) {
           id: r.id,
           path: r.path,
           language: r.language,
+          contentHash: r.content_hash,
           isTest: Boolean(r.is_test),
           parseState: r.parse_state
         })),
