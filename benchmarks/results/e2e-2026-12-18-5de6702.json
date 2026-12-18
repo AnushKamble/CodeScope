@@ -1,0 +1,55 @@
+{
+  "timestamp": "2026-12-18T11:28:54.763Z",
+  "commit": "5de6702",
+  "corpusSeed": "deterministic-1000-ts-files",
+  "warmupRuns": 1,
+  "measuredRuns": 3,
+  "environment": {
+    "os": "win32 10.0.26300 (x64)",
+    "cpu": "AMD Ryzen 9 8940HX with Radeon Graphics        ",
+    "cpuCores": 32,
+    "totalRamGiB": 15.21,
+    "nodeVersion": "v24.15.0",
+    "postgresVersion": "16.16"
+  },
+  "databaseBytesDuringRun": 13597719,
+  "runs": [
+    {
+      "fileCount": 1000,
+      "totalEdgesInSnapshot": 1097,
+      "jobState": "completed",
+      "uploadAndPersistMs": 3101.46,
+      "indexJobMs": 3601.94,
+      "graphApiMs": 26.41,
+      "impactApiMedianMs": 34.37,
+      "impactApiP95Ms": 80.67
+    },
+    {
+      "fileCount": 1000,
+      "totalEdgesInSnapshot": 1097,
+      "jobState": "completed",
+      "uploadAndPersistMs": 2949.41,
+      "indexJobMs": 3565.2,
+      "graphApiMs": 24.97,
+      "impactApiMedianMs": 32.82,
+      "impactApiP95Ms": 63.19
+    },
+    {
+      "fileCount": 1000,
+      "totalEdgesInSnapshot": 1097,
+      "jobState": "completed",
+      "uploadAndPersistMs": 2914.19,
+      "indexJobMs": 3501.98,
+      "graphApiMs": 21.32,
+      "impactApiMedianMs": 33.69,
+      "impactApiP95Ms": 62.49
+    }
+  ],
+  "medians": {
+    "uploadAndPersistMs": 2949.41,
+    "indexJobMs": 3565.2,
+    "graphApiMs": 24.97,
+    "impactApiMedianMs": 33.69,
+    "impactApiP95Ms": 63.19
+  }
+}
