@@ -168,6 +168,7 @@ export function GraphExplorer({
   initialSelectedTest = null,
   focusPath = '',
   onClearFocus,
+  onClearImpact,
   onFocusNeighborhood,
   onSearchSnapshot,
   onAnalyzeFile,
@@ -185,6 +186,31 @@ export function GraphExplorer({
   const [neighborhoodMode, setNeighborhoodMode] = useState(initialSelectedTest ? 'paths' : 'all');
   const [activeRecTest, setActiveRecTest] = useState(initialSelectedTest);
   const [activeReasonIdx, setActiveReasonIdx] = useState(0);
+  const [activeLayer, setActiveLayer] = useState(null);
+  const [isPlayingLayers, setIsPlayingLayers] = useState(false);
+
+  const layers = impactResult?.layers || [];
+
+  useEffect(() => {
+    setActiveLayer(null);
+    setIsPlayingLayers(false);
+  }, [impactResult]);
+
+  useEffect(() => {
+    if (!isPlayingLayers || layers.length === 0) return undefined;
+    const maxLayer = layers.length - 1;
+    const timer = setInterval(() => {
+      setActiveLayer((prev) => {
+        const next = prev === null ? 0 : prev + 1;
+        if (next >= maxLayer) {
+          setIsPlayingLayers(false);
+          return maxLayer;
+        }
+        return next;
+      });
+    }, 850);
+    return () => clearInterval(timer);
+  }, [isPlayingLayers, layers.length]);
 
   const [showLeftBrowser, setShowLeftBrowser] = useState(
     () => (typeof window !== 'undefined' ? window.innerWidth > 1200 : true)
@@ -375,13 +401,25 @@ export function GraphExplorer({
         ? activeRecommendation.reasons[activeReasonIdx]?.path || null
         : null;
 
-    const hasFocus = Boolean(selectedPath) || Boolean(selectedEdge) || Boolean(activeReasonPath);
+    const hasLayerStepping = activeLayer !== null && layers.length > 0;
+    const hasFocus =
+      Boolean(selectedPath) || Boolean(selectedEdge) || Boolean(activeReasonPath) || hasLayerStepping;
     const { highlightedNodeIds, highlightedEdgeIds } = computeNeighborhoodHighlight(
       filteredModel,
       selectedPath,
       neighborhoodMode,
       activeReasonPath
     );
+
+    if (hasLayerStepping && !activeReasonPath && !selectedPath && !selectedEdge) {
+      for (const layer of layers) {
+        if (layer.distance > activeLayer) continue;
+        for (const f of layer.files) highlightedNodeIds.add(f);
+        for (const e of layer.edges) {
+          highlightedEdgeIds.add(`${e.sourcePath}->${e.targetPath}:${e.kind}`);
+        }
+      }
+    }
 
     if (selectedEdge) {
       highlightedEdgeIds.add(selectedEdge.id);
@@ -909,6 +947,91 @@ export function GraphExplorer({
                     <strong>Modified:</strong>{' '}
                     <span className="mono">{impactResult.changedFiles.join(', ')}</span>
                   </div>
+
+                  {layers.length > 0 && (
+                    <div className="stack" style={{ padding: '0.45rem', background: 'var(--bg-app)', borderRadius: 6, border: '1px solid var(--border)' }} aria-label="Impact propagation controls">
+                      <div className="row" style={{ justifyContent: 'space-between' }}>
+                        <strong>Propagation Layers</strong>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          {activeLayer === null ? 'All layers' : `Layer ${activeLayer} / ${layers.length - 1}`}
+                        </span>
+                      </div>
+                      <div className="row">
+                        <button
+                          type="button"
+                          className="secondary"
+                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
+                          onClick={() => {
+                            if (activeLayer === null || activeLayer >= layers.length - 1) setActiveLayer(0);
+                            setIsPlayingLayers((p) => !p);
+                          }}
+                        >
+                          {isPlayingLayers ? 'Pause' : 'Play'}
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
+                          onClick={() => {
+                            setIsPlayingLayers(false);
+                            setSelectedPath(null);
+                            setActiveRecTest(null);
+                            setActiveLayer((prev) =>
+                              prev === null ? 0 : Math.min(prev + 1, layers.length - 1)
+                            );
+                          }}
+                        >
+                          Next layer
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
+                          onClick={() => {
+                            setIsPlayingLayers(false);
+                            setActiveLayer(null);
+                          }}
+                        >
+                          Show all
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
+                          onClick={() => {
+                            setSelectedPath(null);
+                            setActiveRecTest(null);
+                            setActiveLayer(0);
+                            setIsPlayingLayers(true);
+                          }}
+                        >
+                          Replay
+                        </button>
+                        {onClearImpact && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem' }}
+                            onClick={onClearImpact}
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <ul className="compact-list mono" style={{ fontSize: '0.74rem', maxHeight: 90, overflowY: 'auto' }}>
+                        {layers
+                          .filter((l) => activeLayer === null || l.distance <= activeLayer)
+                          .map((l) => (
+                            <li key={l.distance}>
+                              L{l.distance}: {l.files.join(', ')}
+                            </li>
+                          ))}
+                      </ul>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                        Static reverse-BFS layers only; does not represent runtime execution.
+                      </div>
+                    </div>
+                  )}
                   {impactResult.recommendations.length === 0 ? (
                     <div style={{ color: 'var(--text-secondary)' }}>
                       No candidate tests reached via static imports. Unselected tests must not be

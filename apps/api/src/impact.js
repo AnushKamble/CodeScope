@@ -95,15 +95,19 @@ export function computeReverseImpact({
 
   // Map testPath -> array of reason objects
   const reasonsByTest = new Map();
+  const minDistanceByPath = new Map();
+  const layerEdgesByDist = new Map();
 
   for (const startPath of uniqueChanged) {
     const startFile = fileByPath.get(startPath);
     const visited = new Set([startFile.id]);
+    minDistanceByPath.set(startFile.path, 0);
     const queue = [
       {
         file: startFile,
         path: [startFile.path],
-        edgeKinds: []
+        edgeKinds: [],
+        distance: 0
       }
     ];
 
@@ -125,6 +129,21 @@ export function computeReverseImpact({
         const nextFile = edge.sourceFile;
         const nextPath = [...current.path, nextFile.path];
         const nextKinds = [...current.edgeKinds, edge.kind];
+        const nextDist = current.distance + 1;
+
+        const prevDist = minDistanceByPath.get(nextFile.path);
+        if (prevDist === undefined || nextDist < prevDist) {
+          minDistanceByPath.set(nextFile.path, nextDist);
+        }
+        if (!layerEdgesByDist.has(nextDist)) {
+          layerEdgesByDist.set(nextDist, new Map());
+        }
+        const edgeKey = `${nextFile.path}->${current.file.path}:${edge.kind}`;
+        layerEdgesByDist.get(nextDist).set(edgeKey, {
+          sourcePath: nextFile.path,
+          targetPath: current.file.path,
+          kind: edge.kind
+        });
 
         if (nextFile.isTest) {
           if (!reasonsByTest.has(nextFile.path)) {
@@ -141,11 +160,38 @@ export function computeReverseImpact({
           queue.push({
             file: nextFile,
             path: nextPath,
-            edgeKinds: nextKinds
+            edgeKinds: nextKinds,
+            distance: nextDist
           });
         }
       }
     }
+  }
+
+  const maxDist = Math.max(0, ...Array.from(minDistanceByPath.values()));
+  const layers = [];
+  for (let d = 0; d <= maxDist; d += 1) {
+    const filesAtDist = [];
+    const testsAtDist = [];
+    for (const [p, dist] of minDistanceByPath.entries()) {
+      if (dist === d) {
+        filesAtDist.push(p);
+        if (fileByPath.get(p)?.isTest) testsAtDist.push(p);
+      }
+    }
+    filesAtDist.sort(compareStrings);
+    testsAtDist.sort(compareStrings);
+    const edgesAtDist = layerEdgesByDist.has(d)
+      ? Array.from(layerEdgesByDist.get(d).values()).sort((a, b) =>
+          compareStrings(a.sourcePath, b.sourcePath) || compareStrings(a.targetPath, b.targetPath)
+        )
+      : [];
+    layers.push({
+      distance: d,
+      files: filesAtDist,
+      tests: testsAtDist,
+      edges: edgesAtDist
+    });
   }
 
   const allTestPaths = Array.from(reasonsByTest.keys()).sort(compareStrings);
@@ -168,6 +214,7 @@ export function computeReverseImpact({
     snapshotHash: snapshot.contentHash,
     changedFiles: uniqueChanged,
     recommendations,
+    layers,
     warnings,
     truncated,
     advisoryNote: ADVISORY_DISCLAIMER

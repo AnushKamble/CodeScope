@@ -67,6 +67,12 @@ describe('computeReverseImpact', () => {
       edgeKinds: ['imports', 'imports', 'test_imports']
     });
     expect(res.recommendations[0].uncertainty).toBe('incomplete_context');
+    expect(res.layers.map((l) => ({ d: l.distance, files: l.files }))).toEqual([
+      { d: 0, files: ['src/math.js'] },
+      { d: 1, files: ['src/pricing.js'] },
+      { d: 2, files: ['src/checkout.ts', 'tests/pricing.test.js'] },
+      { d: 3, files: ['tests/checkout.test.js'] }
+    ]);
     expect(res.warnings.length).toBeGreaterThan(0);
     expect(res.advisoryNote.toLowerCase()).toContain('never proves');
   });

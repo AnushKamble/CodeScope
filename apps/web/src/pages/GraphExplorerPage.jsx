@@ -148,6 +148,7 @@ export function GraphExplorerPage({
         initialSelectedTest={testParam}
         focusPath={focusPath}
         onClearFocus={handleClearFocus}
+        onClearImpact={() => setImpactResult(null)}
         onFocusNeighborhood={handleFocusNeighborhood}
         onSearchSnapshot={handleSearchSnapshot}
         onAnalyzeFile={handleAnalyzeFile}

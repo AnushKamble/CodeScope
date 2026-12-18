@@ -60,6 +60,14 @@ test.describe('CodeScope Multi-Page E2E', () => {
     await expect(graphSection.getByText('6/8 nodes')).toBeVisible();
     await testFilter.check();
 
+    // Propagation layers stepper
+    const propControls = graphSection.getByLabel('Impact propagation controls');
+    await expect(propControls).toBeVisible();
+    await propControls.getByRole('button', { name: 'Next layer' }).click();
+    await expect(propControls).toContainText('Layer 0');
+    await propControls.getByRole('button', { name: 'Show all' }).click();
+    await expect(propControls).toContainText('All layers');
+
     // Reset graph
     await graphSection.getByRole('button', { name: 'Reset graph' }).click();
 
